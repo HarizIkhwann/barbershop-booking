@@ -13,7 +13,7 @@ class SecurityConfig {
 	SecurityFilterChain securityFilterChain(HttpSecurity http) {
 		return http
 				.authorizeHttpRequests(requests -> requests
-						.requestMatchers(HttpMethod.GET, "/api/services", "/api/barbers").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/services", "/api/barbers", "/api/availability").permitAll()
 						// The React page and its files.
 						.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/*.svg").permitAll()
 						// Spring forwards failed requests here; blocking it turns every error into 403.
