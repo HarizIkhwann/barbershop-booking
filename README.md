@@ -12,6 +12,19 @@ cd backend; ./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"   # dev adds
 cd frontend; npm install; npm run dev
 ```
 
+## Payments (Stripe test mode)
+
+Without keys the app runs, but booking answers "online payment is not set up".
+
+1. Copy `backend/.env.example` to `backend/.env` and add your test secret key (`sk_test_...`). Once a payment works you can switch to a
+   narrower restricted key (`rk_test_...`).
+2. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli), run `stripe login`, then keep this running:
+   `stripe listen --forward-to localhost:8080/api/payments/stripe/webhook`
+3. Put the `whsec_...` secret it prints into `backend/.env`, then start the backend.
+4. Book a time and pay with card `4242 4242 4242 4242`, any future date and any CVC.
+
+No email provider is set up yet. With the `dev` profile the confirmation email is printed in the backend log.
+
 ## Test
 
 ```powershell
@@ -34,6 +47,10 @@ One Docker image serves the API and the React page.
    | `DB_USERNAME` | Neon user |
    | `DB_PASSWORD` | Neon password |
    | `SPRING_PROFILES_ACTIVE` | `demo` to load sample barbers and services; leave out for an empty shop |
+
+   For payments also add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `APP_BASE_URL` (the site's
+   address). In Stripe, add a webhook endpoint at `<address>/api/payments/stripe/webhook` for
+   `checkout.session.completed` and `checkout.session.expired`; its signing secret is the webhook secret.
 
 4. Set the health check path to `/` so health checks do not query the database.
 

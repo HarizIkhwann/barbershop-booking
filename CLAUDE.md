@@ -18,7 +18,11 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
 
 ## Status
 - M1 in progress: scaffold, schema, CI, `GET /api/services` and `GET /api/barbers`, `GET /api/availability`
-  (slot starts every 15 minutes, suggested and not objected to) and deployment done. Next: free-slot page.
+  (slot starts every 15 minutes, suggested and not objected to) and deployment done. Free-slot page built.
+- M2 built locally and reviewed against Stripe's integration plan (hosted Checkout). Creating and expiring a real
+  sandbox checkout works (sandbox `barbershop sandbox`). Not yet tried: paying, and a real webhook.
+  Missing: webhook secret, an email provider (emails are only logged), rate limiting on booking.
+- Run backend checks with `./mvnw clean verify`: the VS Code Java extension writes into `target/`.
 - Hosting: Render free web service (Docker, `Dockerfile` at the root) and Neon Postgres, Singapore.
   Live at https://barbershop-booking-rpo7.onrender.com (first deploy 2026-12-15).
   Every push to `main` deploys.

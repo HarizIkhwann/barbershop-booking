@@ -12,8 +12,14 @@ class SecurityConfig {
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http) {
 		return http
+				// These two use no login cookie, so there is nothing for CSRF to abuse.
+				.csrf(csrf -> csrf.ignoringRequestMatchers("/api/bookings", "/api/payments/stripe/webhook"))
 				.authorizeHttpRequests(requests -> requests
 						.requestMatchers(HttpMethod.GET, "/api/services", "/api/barbers", "/api/availability").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/bookings/status", "/api/manage/*").permitAll()
+						// Guests are not logged in. Stripe proves who it is with a signature.
+						.requestMatchers(HttpMethod.POST, "/api/bookings", "/api/payments/stripe/webhook").permitAll()
+						.requestMatchers(HttpMethod.GET, "/booking/*", "/manage/*").permitAll()
 						// The React page and its files.
 						.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/*.svg").permitAll()
 						// Spring forwards failed requests here; blocking it turns every error into 403.

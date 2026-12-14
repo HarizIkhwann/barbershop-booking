@@ -33,7 +33,7 @@ class AvailabilityRepository {
 	}
 
 	List<Long> activeBarberIds() {
-		return jdbc.queryForList("SELECT id FROM barber WHERE active", Long.class);
+		return jdbc.queryForList("SELECT id FROM barber WHERE active ORDER BY id", Long.class);
 	}
 
 	/** Shifts for one ISO weekday (1 = Monday), by barber. */
