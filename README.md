@@ -19,7 +19,8 @@ Without keys the app runs, but booking answers "online payment is not set up".
 1. Copy `backend/.env.example` to `backend/.env` and add your test secret key (`sk_test_...`). Once a payment works you can switch to a
    narrower restricted key (`rk_test_...`).
 2. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli), run `stripe login`, then keep this running:
-   `stripe listen --forward-to localhost:8080/api/payments/stripe/webhook`
+   `stripe listen --events "checkout.session.completed,checkout.session.expired" --forward-to localhost:8080/api/payments/stripe/webhook`
+   (keep the quotes: without them PowerShell breaks the event list and nothing is forwarded).
 3. Put the `whsec_...` secret it prints into `backend/.env`, then start the backend.
 4. Book a time and pay with card `4242 4242 4242 4242`, any future date and any CVC.
 
