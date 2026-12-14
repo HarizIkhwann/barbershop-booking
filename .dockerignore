@@ -1,0 +1,8 @@
+**/.env
+**/*.log
+.git
+.vscode
+.github
+backend/target
+frontend/node_modules
+frontend/dist

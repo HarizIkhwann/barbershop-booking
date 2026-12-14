@@ -14,6 +14,8 @@ class SecurityConfig {
 		return http
 				.authorizeHttpRequests(requests -> requests
 						.requestMatchers(HttpMethod.GET, "/api/services", "/api/barbers").permitAll()
+						// The React page and its files.
+						.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/*.svg").permitAll()
 						// Spring forwards failed requests here; blocking it turns every error into 403.
 						.requestMatchers("/error").permitAll()
 						.anyRequest().authenticated())

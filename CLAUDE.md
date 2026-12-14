@@ -18,5 +18,7 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
 ## Status
 - M1 in progress: scaffold, schema, CI, `GET /api/services` and `GET /api/barbers` done. Next: availability
   endpoint (slot starts every 15 minutes, suggested and not objected to), free-slot page, deployment.
-- Email and hosting providers not chosen yet.
+- Hosting: Render free web service (Docker, `Dockerfile` at the root) and Neon Postgres, Singapore.
+  Not set up yet. Every push to `main` will deploy once Render is connected.
+- Email provider not chosen yet. It must send through a web API: Render free blocks ports 25, 465, 587.
 - Do not push to GitHub until asked.

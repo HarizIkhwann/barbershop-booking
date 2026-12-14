@@ -50,6 +50,13 @@ class CatalogApiTest {
 	}
 
 	@Test
+	void pageFilesDoNotNeedLogin() throws Exception {
+		// No page is built into the test classpath, so "not found" is the expected answer.
+		mvc.perform(get("/assets/missing.js"))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
 	void otherEndpointsNeedLogin() throws Exception {
 		mvc.perform(get("/api/staff/bookings"))
 				.andExpect(status().isForbidden());

@@ -1,4 +1,4 @@
--- Sample data for local development. Loaded only with the "dev" profile.
+-- Sample data. Loaded only with the "dev" (local) or "demo" (live site) profile.
 -- The password hash is not a valid hash, so these accounts cannot log in.
 INSERT INTO staff_user (email, password_hash, role) VALUES
     ('ali@example.com', '!', 'BARBER'),

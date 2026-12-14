@@ -17,3 +17,25 @@ cd frontend; npm install; npm run dev
 ```powershell
 cd backend; ./mvnw verify   # starts its own PostgreSQL in Docker
 ```
+
+## Deploy (Render + Neon)
+
+One Docker image serves the API and the React page.
+
+1. **Neon:** create a project with Postgres 17 in AWS Singapore (`ap-southeast-1`). In the connection
+   details, turn connection pooling **off** and note the host, database, user and password.
+2. **Render:** New > Web Service, connect this repository, runtime **Docker**, region Singapore,
+   instance type **Free**.
+3. Add these environment variables in Render:
+
+   | Name | Value |
+   |---|---|
+   | `DB_URL` | `jdbc:postgresql://<host>/<database>?sslmode=require` |
+   | `DB_USERNAME` | Neon user |
+   | `DB_PASSWORD` | Neon password |
+   | `SPRING_PROFILES_ACTIVE` | `demo` to load sample barbers and services; leave out for an empty shop |
+
+4. Set the health check path to `/` so health checks do not query the database.
+
+Every push to `main` then deploys. The free instance sleeps after 15 minutes without visitors and is
+slow to wake.
