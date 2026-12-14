@@ -16,6 +16,7 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
 - Frontend: `cd frontend && npm run dev`
 
 ## Status
-- M1 in progress: scaffold, schema and CI done. Next: services and availability endpoints, then deployment.
+- M1 in progress: scaffold, schema, CI, `GET /api/services` and `GET /api/barbers` done. Next: availability
+  endpoint (slot starts every 15 minutes, suggested and not objected to), free-slot page, deployment.
 - Email and hosting providers not chosen yet.
 - Do not push to GitHub until asked.

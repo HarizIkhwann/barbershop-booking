@@ -8,7 +8,7 @@ Needs Java 17, Node 24 and Docker.
 
 ```powershell
 docker compose up -d
-cd backend; ./mvnw spring-boot:run
+cd backend; ./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"   # dev adds sample data
 cd frontend; npm install; npm run dev
 ```
 
