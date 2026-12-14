@@ -16,6 +16,12 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
 - Backend tests: `cd backend && ./mvnw verify` (needs Docker; use JDK 17)
 - Frontend: `cd frontend && npm run dev`
 
+## Git
+- Never commit or push to `main` directly: it deploys the live site.
+- Put each piece of work on its own branch (`feature/…`, `fix/…`, `docs/…`), push it and open a PR.
+- The user reviews and merges. Merge only when CI is green.
+- Do not push to GitHub until asked.
+
 ## Status
 - M1 in progress: scaffold, schema, CI, `GET /api/services` and `GET /api/barbers`, `GET /api/availability`
   (slot starts every 15 minutes, suggested and not objected to) and deployment done. Free-slot page built.
@@ -28,4 +34,3 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
   Live at https://barbershop-booking-rpo7.onrender.com (first deploy 2026-12-15).
   Every push to `main` deploys.
 - Email provider not chosen yet. It must send through a web API: Render free blocks ports 25, 465, 587.
-- Do not push to GitHub until asked.
