@@ -4,10 +4,10 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 
 import com.barbershop.payment.PaymentGateway;
+import com.barbershop.payment.PaymentRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,33 +20,29 @@ class ExpiryJob {
 
 	private static final Logger log = LoggerFactory.getLogger(ExpiryJob.class);
 
-	private final JdbcClient jdbc;
+	private final BookingRepository bookings;
 
-	private final PaymentGateway payments;
+	private final PaymentRepository payments;
+
+	private final PaymentGateway gateway;
 
 	private final Clock clock;
 
-	ExpiryJob(JdbcClient jdbc, PaymentGateway payments, Clock clock) {
-		this.jdbc = jdbc;
+	ExpiryJob(BookingRepository bookings, PaymentRepository payments, PaymentGateway gateway, Clock clock) {
+		this.bookings = bookings;
 		this.payments = payments;
+		this.gateway = gateway;
 		this.clock = clock;
 	}
 
 	@Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M")
 	void run() {
-		jdbc.sql("UPDATE booking SET status = 'EXPIRED' WHERE status = 'PENDING_PAYMENT' AND hold_expires_at <= :now")
-				.param("now", OffsetDateTime.now(clock))
-				.update();
-		var open = jdbc.sql("""
-				SELECT p.stripe_session_id FROM payment p JOIN booking b ON b.id = p.booking_id
-				WHERE p.status = 'PENDING' AND b.status = 'EXPIRED'
-				""").query(String.class).list();
+		bookings.expireAllStaleHolds(OffsetDateTime.now(clock));
+		var open = payments.openSessionsOfExpiredBookings();
 		for (String sessionId : open) {
 			try {
-				payments.expire(sessionId);
-				jdbc.sql("UPDATE payment SET status = 'EXPIRED' WHERE stripe_session_id = :id AND status = 'PENDING'")
-						.param("id", sessionId)
-						.update();
+				gateway.expire(sessionId);
+				payments.markExpired(sessionId);
 			}
 			catch (RuntimeException ex) {
 				// Usually the customer is paying right now. The webhook settles it.

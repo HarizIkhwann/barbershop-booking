@@ -3,6 +3,9 @@ package com.barbershop.booking;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.Optional;
+
+import com.barbershop.booking.BookingRepository.Summary;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -12,7 +15,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,19 +36,15 @@ class BookingController {
 	record CheckoutResponse(String checkoutUrl) {
 	}
 
-	/** No name, phone or email: whoever holds the link sees only the appointment. */
-	record Summary(String status, String serviceName, String barberName, OffsetDateTime startsAt) {
-	}
-
 	private final BookingService bookings;
 
-	private final JdbcClient jdbc;
+	private final BookingRepository repository;
 
 	private final Clock clock;
 
-	BookingController(BookingService bookings, JdbcClient jdbc, Clock clock) {
+	BookingController(BookingService bookings, BookingRepository repository, Clock clock) {
 		this.bookings = bookings;
-		this.jdbc = jdbc;
+		this.repository = repository;
 		this.clock = clock;
 	}
 
@@ -66,27 +64,18 @@ class BookingController {
 	/** For the page Stripe returns to. It only reads: the webhook decides whether a booking is paid. */
 	@GetMapping("/api/bookings/status")
 	Summary status(@RequestParam String sessionId) {
-		return summary("b.id = (SELECT booking_id FROM payment WHERE stripe_session_id = :key)", sessionId);
+		return inShopTime(repository.summaryByPaymentSession(sessionId));
 	}
 
 	@GetMapping("/api/manage/{token}")
 	Summary manage(@PathVariable String token) {
-		return summary("b.manage_token_hash = :key", ManageTokens.hash(token));
+		return inShopTime(repository.summaryByManageToken(ManageTokens.hash(token)));
 	}
 
-	private Summary summary(String condition, String key) {
-		return jdbc.sql("""
-				SELECT b.status, s.name AS service, br.display_name AS barber, b.starts_at
-				FROM booking b JOIN service s ON s.id = b.service_id JOIN barber br ON br.id = b.barber_id
-				WHERE %s
-				""".formatted(condition))
-				.param("key", key)
-				.query((rs, i) -> new Summary(rs.getString("status"), rs.getString("service"), rs.getString("barber"),
-						rs.getObject("starts_at", OffsetDateTime.class)
-								.atZoneSameInstant(clock.getZone())
-								.toOffsetDateTime()))
-				.optional()
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such booking"));
+	private Summary inShopTime(Optional<Summary> found) {
+		Summary summary = found.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such booking"));
+		return new Summary(summary.status(), summary.serviceName(), summary.barberName(),
+				summary.startsAt().atZoneSameInstant(clock.getZone()).toOffsetDateTime());
 	}
 
 }
