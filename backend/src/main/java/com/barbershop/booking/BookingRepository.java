@@ -20,6 +20,11 @@ class BookingRepository {
 	record Summary(String status, String serviceName, String barberName, OffsetDateTime startsAt) {
 	}
 
+	/** A live booking made under a request key: the details a repeat must match, and its payment page. */
+	record Keyed(long id, String status, long serviceId, long barberId, OffsetDateTime startsAt, String name,
+			String phone, String email, String sessionId, String checkoutUrl) {
+	}
+
 	private final JdbcClient jdbc;
 
 	BookingRepository(JdbcClient jdbc) {
@@ -47,12 +52,13 @@ class BookingRepository {
 	}
 
 	long insertHold(long barberId, long serviceId, String name, String phone, String email, OffsetDateTime from,
-			OffsetDateTime to, OffsetDateTime holdUntil, String tokenHash, int priceSen, int depositSen) {
+			OffsetDateTime to, OffsetDateTime holdUntil, String tokenHash, int priceSen, int depositSen,
+			String requestKey) {
 		return jdbc.sql("""
 				INSERT INTO booking (barber_id, service_id, customer_name, phone, email, starts_at, ends_at,
-				                     status, hold_expires_at, manage_token_hash, price_sen, deposit_sen)
+				                     status, hold_expires_at, manage_token_hash, price_sen, deposit_sen, request_key)
 				VALUES (:barber, :service, :name, :phone, :email, :from, :to,
-				        'PENDING_PAYMENT', :holdUntil, :token, :price, :deposit)
+				        'PENDING_PAYMENT', :holdUntil, :token, :price, :deposit, :key)
 				RETURNING id
 				""")
 				.param("barber", barberId)
@@ -66,6 +72,7 @@ class BookingRepository {
 				.param("token", tokenHash)
 				.param("price", priceSen)
 				.param("deposit", depositSen)
+				.param("key", requestKey)
 				.query(Long.class)
 				.single();
 	}
@@ -143,6 +150,32 @@ class BookingRepository {
 				.param("from", from)
 				.param("to", to)
 				.update();
+	}
+
+	/** Ends the hold made under a key once it ran out, so the key can be used for a new booking. */
+	void expireStaleHoldWithKey(String requestKey, OffsetDateTime now) {
+		jdbc.sql("""
+				UPDATE booking SET status = 'EXPIRED'
+				WHERE request_key = :key AND status = 'PENDING_PAYMENT' AND hold_expires_at <= :now
+				""")
+				.param("key", requestKey)
+				.param("now", now)
+				.update();
+	}
+
+	Optional<Keyed> findLiveByKey(String requestKey) {
+		return jdbc.sql("""
+				SELECT b.id, b.status, b.service_id, b.barber_id, b.starts_at, b.customer_name, b.phone, b.email,
+				       p.stripe_session_id, p.checkout_url
+				FROM booking b LEFT JOIN payment p ON p.booking_id = b.id
+				WHERE b.request_key = :key AND b.status <> 'EXPIRED'
+				""")
+				.param("key", requestKey)
+				.query((rs, i) -> new Keyed(rs.getLong("id"), rs.getString("status"), rs.getLong("service_id"),
+						rs.getLong("barber_id"), rs.getObject("starts_at", OffsetDateTime.class),
+						rs.getString("customer_name"), rs.getString("phone"), rs.getString("email"),
+						rs.getString("stripe_session_id"), rs.getString("checkout_url")))
+				.optional();
 	}
 
 	void expireAllStaleHolds(OffsetDateTime now) {

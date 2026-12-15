@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,6 +21,7 @@ import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 import javax.crypto.Mac;
@@ -349,22 +351,170 @@ class BookingFlowTest {
 		}
 	}
 
+	@Test
+	void aRepeatedRequestGetsTheSamePaymentPage() throws Exception {
+		var first = bookWithKey(ali, "10:00", "key-aaaaaaaa");
+		var again = bookWithKey(ali, "10:00", "key-aaaaaaaa");
+
+		assertThat(first.status()).isEqualTo(201);
+		assertThat(again.status()).isEqualTo(201);
+		assertThat(again.body()).isEqualTo(first.body()).contains("https://checkout.example/cs_1");
+		assertThat(statuses()).containsExactly("PENDING_PAYMENT");
+		verify(payments, times(1)).createCheckout(any());
+	}
+
+	@Test
+	void aRepeatDoesNotHoldASecondBarberWhenAnyoneIsFree() throws Exception {
+		barber("Siva");
+
+		bookWithKey(null, "10:00", "key-aaaaaaaa");
+		assertThat(bookWithKey(null, "10:00", "key-aaaaaaaa").status()).isEqualTo(201);
+
+		assertThat(statuses()).hasSize(1);
+		verify(payments, times(1)).createCheckout(any());
+	}
+
+	@Test
+	void twoIdenticalRequestsAtTheSameMomentMakeOneBooking() {
+		var results = IntStream.range(0, 2).parallel().mapToObj(i -> {
+			try {
+				return bookWithKey(ali, "10:00", "key-aaaaaaaa");
+			}
+			catch (Exception ex) {
+				throw new IllegalStateException(ex);
+			}
+		}).toList();
+
+		assertThat(results).allSatisfy(result -> assertThat(result.status()).isIn(201, 409));
+		assertThat(results).anySatisfy(result -> assertThat(result.status()).isEqualTo(201));
+		assertThat(results.stream().filter(result -> result.status() == 409))
+				.allSatisfy(result -> assertThat(result.body()).contains("in_progress"));
+		assertThat(statuses()).containsExactly("PENDING_PAYMENT");
+		verify(payments, times(1)).createCheckout(any());
+	}
+
+	@Test
+	void aRepeatWhileTheFirstIsStillStartingPaymentIsToldToWait() throws Exception {
+		var during = new AtomicReference<Response>();
+		when(payments.createCheckout(any())).thenAnswer(call -> {
+			during.set(bookWithKey(ali, "10:00", "key-aaaaaaaa"));
+			return new PaymentGateway.CheckoutPage("cs_1", "https://checkout.example/cs_1");
+		});
+
+		assertThat(bookWithKey(ali, "10:00", "key-aaaaaaaa").status()).isEqualTo(201);
+
+		assertThat(during.get().status()).isEqualTo(409);
+		assertThat(during.get().body()).contains("in_progress");
+		assertThat(statuses()).containsExactly("PENDING_PAYMENT");
+	}
+
+	@Test
+	void aRepeatAfterPaymentLeadsToTheSuccessPage() throws Exception {
+		bookWithKey(ali, "10:00", "key-aaaaaaaa");
+		webhook(paid("evt_1", "cs_1"), SECRET);
+
+		var again = bookWithKey(ali, "10:00", "key-aaaaaaaa");
+
+		assertThat(again.status()).isEqualTo(201);
+		assertThat(again.body()).contains("/booking/success?session_id=cs_1");
+		assertThat(statuses()).containsExactly("CONFIRMED");
+		verify(payments, times(1)).createCheckout(any());
+	}
+
+	@Test
+	void aRepeatAfterTheHoldRanOutMakesANewBooking() throws Exception {
+		bookWithKey(ali, "10:00", "key-aaaaaaaa");
+		runOutTheHolds();
+
+		var again = bookWithKey(ali, "10:00", "key-aaaaaaaa");
+
+		assertThat(again.status()).isEqualTo(201);
+		assertThat(again.body()).contains("https://checkout.example/cs_2");
+		assertThat(statuses()).containsExactly("EXPIRED", "PENDING_PAYMENT");
+	}
+
+	@Test
+	void aRepeatAfterTheProviderFailedMakesANewBooking() throws Exception {
+		when(payments.createCheckout(any())).thenThrow(new IllegalStateException("down"))
+				.thenReturn(new PaymentGateway.CheckoutPage("cs_9", "https://checkout.example/cs_9"));
+
+		assertThat(bookWithKey(ali, "10:00", "key-aaaaaaaa").status()).isEqualTo(502);
+		assertThat(bookWithKey(ali, "10:00", "key-aaaaaaaa").status()).isEqualTo(201);
+
+		assertThat(statuses()).containsExactly("EXPIRED", "PENDING_PAYMENT");
+	}
+
+	@Test
+	void theSameKeyWithOtherDetailsIsRefused() throws Exception {
+		bookWithKey(ali, "10:00", "key-aaaaaaaa");
+
+		var other = bookWithKey(ali, "10:30", "key-aaaaaaaa");
+
+		assertThat(other.status()).isEqualTo(422);
+		assertThat(other.body()).contains("key_reused");
+		assertThat(statuses()).containsExactly("PENDING_PAYMENT");
+	}
+
+	@Test
+	void aRepeatDoesNotCountAsAnotherUnpaidHold() throws Exception {
+		send(json(ali, "10:00", "a@example.com", "012-345 6789"), "key-aaaaaaaa");
+		book(ali, "10:30", "a@example.com", "012-345 6789");
+
+		var again = send(json(ali, "10:00", "a@example.com", "012-345 6789"), "key-aaaaaaaa");
+
+		assertThat(again.status()).isEqualTo(201);
+		assertThat(again.body()).contains("cs_1");
+		assertThat(book(ali, "11:00", "a@example.com", "012-345 6789").status()).isEqualTo(429);
+	}
+
+	@Test
+	void aRepeatStillCountsTowardsTheAttemptLimit() throws Exception {
+		bookWithKey(ali, "10:00", "key-aaaaaaaa");
+		for (int i = 0; i < 4; i++) {
+			assertThat(bookWithKey(ali, "10:00", "key-aaaaaaaa").status()).isEqualTo(201);
+		}
+
+		assertThat(bookWithKey(ali, "10:00", "key-aaaaaaaa").status()).isEqualTo(429);
+	}
+
+	@Test
+	void refusesAMalformedKeyAndWorksWithoutOne() throws Exception {
+		assertThat(bookWithKey(ali, "10:00", "no good!").status()).isEqualTo(400);
+		assertThat(bookWithKey(ali, "10:00", "x").status()).isEqualTo(400);
+		assertThat(statuses()).isEmpty();
+		assertThat(book(ali, "10:00").status()).isEqualTo(201);
+	}
+
+	private Response bookWithKey(Long barberId, String time, String key) throws Exception {
+		return send(json(barberId, time, "key@example.com", "012-111 2222"), key);
+	}
+
 	private Response book(Long barberId, String time) throws Exception {
 		int n = customers.incrementAndGet();
 		return book(barberId, time, "c" + n + "@example.com", "012-000 %04d".formatted(n));
 	}
 
 	private Response book(Long barberId, String time, String email, String phone) throws Exception {
-		return send("""
+		return send(json(barberId, time, email, phone));
+	}
+
+	private String json(Long barberId, String time, String email, String phone) {
+		return """
 				{"serviceId":%d,"barberId":%s,"startsAt":"2027-01-04T%s:00+08:00",
 				 "name":"Test","phone":"%s","email":"%s"}
-				""".formatted(service, barberId, time, phone, email));
+				""".formatted(service, barberId, time, phone, email);
 	}
 
 	private Response send(String json) throws Exception {
-		var response = mvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(json))
-				.andReturn()
-				.getResponse();
+		return send(json, null);
+	}
+
+	private Response send(String json, String key) throws Exception {
+		var request = post("/api/bookings").contentType(MediaType.APPLICATION_JSON).content(json);
+		if (key != null) {
+			request.header("Idempotency-Key", key);
+		}
+		var response = mvc.perform(request).andReturn().getResponse();
 		return new Response(response.getStatus(), response.getContentAsString());
 	}
 

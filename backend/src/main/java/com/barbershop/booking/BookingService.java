@@ -12,6 +12,7 @@ import com.barbershop.payment.PaymentRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -33,8 +34,17 @@ class BookingService {
 	static class TooManyUnpaidHolds extends RuntimeException {
 	}
 
+	/** The same request key came with other details. */
+	static class KeyReused extends RuntimeException {
+	}
+
+	/** The first request with this key is still being set up. */
+	static class RequestInProgress extends RuntimeException {
+	}
+
+	/** The request key is null when the browser sent none. */
 	record NewBooking(long serviceId, Long barberId, OffsetDateTime startsAt, String name, String phone,
-			String email) {
+			String email, String requestKey) {
 	}
 
 	private static final Logger log = LoggerFactory.getLogger(BookingService.class);
@@ -53,9 +63,12 @@ class BookingService {
 
 	private final Clock clock;
 
+	private final String baseUrl;
+
 	BookingService(BookingRepository bookingRepository, PaymentRepository paymentRepository,
 			TransactionTemplate transaction, AvailabilityService availability,
-			BookingLifecycle lifecycle, PaymentGateway payments, Clock clock) {
+			BookingLifecycle lifecycle, PaymentGateway payments, Clock clock,
+			@Value("${app.base-url}") String baseUrl) {
 		this.bookingRepository = bookingRepository;
 		this.paymentRepository = paymentRepository;
 		this.transaction = transaction;
@@ -63,6 +76,7 @@ class BookingService {
 		this.lifecycle = lifecycle;
 		this.payments = payments;
 		this.clock = clock;
+		this.baseUrl = baseUrl;
 	}
 
 	/** Returns the address of the payment page. */
@@ -70,6 +84,28 @@ class BookingService {
 		if (!payments.isConfigured()) {
 			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Online payment is not set up");
 		}
+		if (request.requestKey() != null) {
+			var repeat = repeatOf(request);
+			if (repeat.isPresent()) {
+				return repeat.get();
+			}
+		}
+		try {
+			return start(request);
+		}
+		catch (ResponseStatusException ex) {
+			// A twin request with the same key may have taken the time a moment ago.
+			if (request.requestKey() != null && ex.getStatusCode().equals(HttpStatus.CONFLICT)) {
+				var repeat = repeatOf(request);
+				if (repeat.isPresent()) {
+					return repeat.get();
+				}
+			}
+			throw ex;
+		}
+	}
+
+	private String start(NewBooking request) {
 		refuseTooManyUnpaidHolds(request);
 		var barbers = availability.freeBarbers(request.serviceId(), request.startsAt(), request.barberId());
 		Offer offer = bookingRepository.offer(request.serviceId());
@@ -84,7 +120,7 @@ class BookingService {
 		try {
 			var page = payments.createCheckout(new PaymentGateway.Checkout(bookingId, request.email().strip(),
 					DEPOSIT_SEN, "Deposit for " + offer.name()));
-			paymentRepository.insertPending(bookingId, page.sessionId(), DEPOSIT_SEN);
+			paymentRepository.insertPending(bookingId, page.sessionId(), DEPOSIT_SEN, page.url());
 			return page.url();
 		}
 		catch (RuntimeException ex) {
@@ -92,6 +128,33 @@ class BookingService {
 			lifecycle.release(bookingId);
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment could not start");
 		}
+	}
+
+	/**
+	 * The answer for a request key seen before: the same payment page while unpaid, the success page once paid.
+	 * Empty when the key is new, or its hold ran out and a new booking may be made.
+	 */
+	private Optional<String> repeatOf(NewBooking request) {
+		bookingRepository.expireStaleHoldWithKey(request.requestKey(), OffsetDateTime.now(clock));
+		return bookingRepository.findLiveByKey(request.requestKey()).map(found -> {
+			if (!sameDetails(found, request)) {
+				throw new KeyReused();
+			}
+			if (found.checkoutUrl() == null) {
+				throw new RequestInProgress();
+			}
+			return found.status().equals("PENDING_PAYMENT") ? found.checkoutUrl()
+					: baseUrl + "/booking/success?session_id=" + found.sessionId();
+		});
+	}
+
+	private static boolean sameDetails(BookingRepository.Keyed found, NewBooking request) {
+		return found.serviceId() == request.serviceId()
+				&& found.startsAt().toInstant().equals(request.startsAt().toInstant())
+				&& (request.barberId() == null || request.barberId() == found.barberId())
+				&& found.name().equals(request.name().strip())
+				&& found.phone().equals(request.phone().strip())
+				&& found.email().equalsIgnoreCase(request.email().strip());
 	}
 
 	/** A second layer under the limit per address. Two requests at the same instant can slip one extra through. */
@@ -111,7 +174,7 @@ class BookingService {
 				bookingRepository.expireStaleHolds(barberId, OffsetDateTime.now(clock), from, to);
 				return bookingRepository.insertHold(barberId, request.serviceId(), request.name().strip(),
 						request.phone().strip(), request.email().strip(), from, to, OffsetDateTime.now(clock).plus(HOLD),
-						ManageTokens.hash(ManageTokens.create()), offer.priceSen(), DEPOSIT_SEN);
+						ManageTokens.hash(ManageTokens.create()), offer.priceSen(), DEPOSIT_SEN, request.requestKey());
 			}));
 		}
 		catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {

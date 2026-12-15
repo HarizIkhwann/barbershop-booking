@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,11 +49,31 @@ class BookingController {
 		this.clock = clock;
 	}
 
+	/** Lets a repeated request be recognised: the browser sends the same key for the same booking. */
+	private static final java.util.regex.Pattern REQUEST_KEY = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{8,64}");
+
 	@PostMapping("/api/bookings")
 	@ResponseStatus(HttpStatus.CREATED)
-	CheckoutResponse book(@Valid @RequestBody BookingRequest request) {
+	CheckoutResponse book(@Valid @RequestBody BookingRequest request,
+			@RequestHeader(name = "Idempotency-Key", required = false) String requestKey) {
+		if (requestKey != null && !REQUEST_KEY.matcher(requestKey).matches()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bad Idempotency-Key");
+		}
 		return new CheckoutResponse(bookings.book(new BookingService.NewBooking(request.serviceId(),
-				request.barberId(), request.startsAt(), request.name(), request.phone(), request.email())));
+				request.barberId(), request.startsAt(), request.name(), request.phone(), request.email(),
+				requestKey)));
+	}
+
+	@ExceptionHandler(BookingService.RequestInProgress.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	Map<String, String> requestInProgress() {
+		return Map.of("code", "in_progress");
+	}
+
+	@ExceptionHandler(BookingService.KeyReused.class)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	Map<String, String> keyReused() {
+		return Map.of("code", "key_reused");
 	}
 
 	@ExceptionHandler(BookingService.TooManyUnpaidHolds.class)
