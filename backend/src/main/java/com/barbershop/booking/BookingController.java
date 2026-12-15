@@ -2,6 +2,7 @@ package com.barbershop.booking;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,6 +55,12 @@ class BookingController {
 	CheckoutResponse book(@Valid @RequestBody BookingRequest request) {
 		return new CheckoutResponse(bookings.book(new BookingService.NewBooking(request.serviceId(),
 				request.barberId(), request.startsAt(), request.name(), request.phone(), request.email())));
+	}
+
+	@ExceptionHandler(BookingService.TooManyUnpaidHolds.class)
+	@ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+	Map<String, String> tooManyUnpaidHolds() {
+		return Map.of("code", "unpaid_holds");
 	}
 
 	/** For the page Stripe returns to. It only reads: the webhook decides whether a booking is paid. */

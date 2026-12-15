@@ -1,5 +1,8 @@
 package com.barbershop.booking;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -22,6 +25,7 @@ import java.util.stream.IntStream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import com.barbershop.ratelimit.RateLimiter;
 import com.barbershop.TestcontainersConfiguration;
 import com.barbershop.email.EmailSender;
 import com.barbershop.payment.PaymentGateway;
@@ -71,7 +75,12 @@ class BookingFlowTest {
 	@Autowired
 	ExpiryJob expiryJob;
 
+	@Autowired
+	RateLimiter limiter;
+
 	final AtomicInteger sessions = new AtomicInteger();
+
+	final AtomicInteger customers = new AtomicInteger();
 
 	long ali;
 
@@ -80,6 +89,7 @@ class BookingFlowTest {
 	@BeforeEach
 	void shop() {
 		empty();
+		limiter.reset();
 		when(payments.isConfigured()).thenReturn(true);
 		when(payments.createCheckout(any())).thenAnswer(call -> {
 			String id = "cs_" + sessions.incrementAndGet();
@@ -179,7 +189,7 @@ class BookingFlowTest {
 
 	@Test
 	void verifiedPaymentConfirmsOnceAndEmailsASecretLink() throws Exception {
-		book(ali, "10:00");
+		book(ali, "10:00", "a@example.com", "012-345 6789");
 
 		assertThat(webhook(paid("evt_1", "cs_1"), SECRET)).isEqualTo(200);
 		assertThat(webhook(paid("evt_1", "cs_1"), SECRET)).isEqualTo(200);
@@ -275,11 +285,80 @@ class BookingFlowTest {
 	private record Response(int status, String body) {
 	}
 
+	@Test
+	void refusesAThirdUnpaidHoldForTheSameEmailOrPhone() throws Exception {
+		book(ali, "10:00", "a@example.com", "012-345 6789");
+		book(ali, "10:30", "a@example.com", "012-345 6789");
+
+		var sameEmail = book(ali, "11:00", "A@Example.com", "019 111 2222");
+		assertThat(sameEmail.status()).isEqualTo(429);
+		assertThat(sameEmail.body()).contains("unpaid_holds");
+		assertThat(book(ali, "11:00", "other@example.com", "0123456789").status()).isEqualTo(429);
+		assertThat(statuses()).hasSize(2);
+		assertThat(book(ali, "11:00").status()).isEqualTo(201);
+	}
+
+	@Test
+	void paidAndExpiredHoldsDoNotCountAgainstTheCustomer() throws Exception {
+		book(ali, "10:00", "a@example.com", "012-345 6789");
+		book(ali, "10:30", "a@example.com", "012-345 6789");
+
+		webhook(paid("evt_1", "cs_1"), SECRET);
+		assertThat(book(ali, "11:00", "a@example.com", "012-345 6789").status()).isEqualTo(201);
+
+		runOutTheHolds();
+		assertThat(book(ali, "11:30", "a@example.com", "012-345 6789").status()).isEqualTo(201);
+	}
+
+	@Test
+	void limitsBookingAttemptsFromOneAddressIncludingBadOnes() throws Exception {
+		for (int i = 0; i < 5; i++) {
+			assertThat(send("{}").status()).isEqualTo(400);
+		}
+		mvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON)
+				.header("X-Forwarded-For", "203.0.113.9")
+				.content("{}"))
+				.andExpect(status().isTooManyRequests())
+				.andExpect(header().string("Retry-After", "600"))
+				.andExpect(content().json("{\"code\":\"rate_limited\"}"));
+		assertThat(book(ali, "10:00").status()).isEqualTo(429);
+
+		assertThat(statuses()).isEmpty();
+		verify(payments, never()).createCheckout(any());
+		mvc.perform(post("/api/bookings").contentType(MediaType.APPLICATION_JSON)
+				.header("CF-Connecting-IP", "203.0.113.9")
+				.content("{}"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void limitsLookupsButNeverTheWebhook() throws Exception {
+		for (int i = 0; i < 30; i++) {
+			mvc.perform(get("/api/manage/nothing")).andExpect(status().isNotFound());
+		}
+		mvc.perform(get("/api/manage/nothing")).andExpect(status().isTooManyRequests());
+
+		for (int i = 0; i < 60; i++) {
+			mvc.perform(get("/api/bookings/status").param("sessionId", "cs_none")).andExpect(status().isNotFound());
+		}
+		mvc.perform(get("/api/bookings/status").param("sessionId", "cs_none"))
+				.andExpect(status().isTooManyRequests());
+
+		for (int i = 0; i < 70; i++) {
+			assertThat(webhook(paid("evt_" + i, "cs_99"), SECRET)).isEqualTo(200);
+		}
+	}
+
 	private Response book(Long barberId, String time) throws Exception {
+		int n = customers.incrementAndGet();
+		return book(barberId, time, "c" + n + "@example.com", "012-000 %04d".formatted(n));
+	}
+
+	private Response book(Long barberId, String time, String email, String phone) throws Exception {
 		return send("""
 				{"serviceId":%d,"barberId":%s,"startsAt":"2027-01-04T%s:00+08:00",
-				 "name":"Test","phone":"012-345 6789","email":"a@example.com"}
-				""".formatted(service, barberId, time));
+				 "name":"Test","phone":"%s","email":"%s"}
+				""".formatted(service, barberId, time, phone, email));
 	}
 
 	private Response send(String json) throws Exception {

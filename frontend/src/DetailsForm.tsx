@@ -15,6 +15,16 @@ const PROBLEMS: Record<number, string> = {
   503: 'Online payment is not set up yet, so we cannot take bookings.',
 }
 
+/** 429 means either too many attempts from this connection, or too many unpaid bookings. */
+async function tooMany(response: Response) {
+  const { code } = (await response.json().catch(() => ({}))) as { code?: string }
+  if (code === 'unpaid_holds') {
+    return 'You already have unpaid bookings. Pay for one, or try again in 10 minutes.'
+  }
+  const minutes = Math.ceil(Number(response.headers.get('Retry-After') ?? 600) / 60)
+  return `Too many booking attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+}
+
 function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -45,7 +55,11 @@ function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
       })
       if (response.status === 409) return onTaken()
       if (!response.ok) {
-        setProblem(PROBLEMS[response.status] ?? 'Payment could not start. Try again in a minute.')
+        setProblem(
+          response.status === 429
+            ? await tooMany(response)
+            : (PROBLEMS[response.status] ?? 'Payment could not start. Try again in a minute.'),
+        )
         setSending(false)
         return
       }

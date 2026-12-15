@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getJson } from './api'
+import { ApiError, getJson } from './api'
 import { clockTime, dateParts } from './shopTime'
 
 type Summary = { status: string; serviceName: string; barberName: string; startsAt: string }
@@ -19,7 +19,7 @@ const CHECKS = 15
 /** Shows one booking, asking again while payment is still being verified. */
 function BookingSummary({ path }: { path: string }) {
   const [summary, setSummary] = useState<Summary>()
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string>()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -33,8 +33,13 @@ function BookingSummary({ path }: { path: string }) {
             timer = window.setTimeout(load, CHECK_EVERY_MS)
           }
         })
-        .catch(() => {
-          if (!controller.signal.aborted) setFailed(true)
+        .catch((error) => {
+          if (controller.signal.aborted) return
+          setFailed(
+            error instanceof ApiError && error.status === 429
+              ? 'Too many requests. Wait a minute, then reload the page.'
+              : 'We could not find that booking. Check the link and reload the page.',
+          )
         })
     load()
     return () => {
@@ -43,7 +48,7 @@ function BookingSummary({ path }: { path: string }) {
     }
   }, [path])
 
-  if (failed) return <p role="alert">We could not find that booking. Check the link and reload the page.</p>
+  if (failed) return <p role="alert">{failed}</p>
   if (!summary) return <p role="status">Looking up your booking…</p>
   return (
     <div role="status">

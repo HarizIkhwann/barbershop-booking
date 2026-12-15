@@ -26,6 +26,12 @@ class BookingService {
 
 	static final int DEPOSIT_SEN = 1000;
 
+	/** How many holds one email or phone number can have waiting for payment. */
+	private static final int UNPAID_HOLDS = 2;
+
+	static class TooManyUnpaidHolds extends RuntimeException {
+	}
+
 	record NewBooking(long serviceId, Long barberId, OffsetDateTime startsAt, String name, String phone,
 			String email) {
 	}
@@ -62,6 +68,7 @@ class BookingService {
 		if (!payments.isConfigured()) {
 			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Online payment is not set up");
 		}
+		refuseTooManyUnpaidHolds(request);
 		var barbers = availability.freeBarbers(request.serviceId(), request.startsAt(), request.barberId());
 		Offer offer = jdbc.sql("SELECT name, duration_min, price_sen FROM service WHERE id = :id")
 				.param("id", request.serviceId())
@@ -92,6 +99,23 @@ class BookingService {
 			log.error("Could not start payment for booking {}", bookingId, ex);
 			lifecycle.release(bookingId);
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment could not start");
+		}
+	}
+
+	/** A second layer under the limit per address. Two requests at the same instant can slip one extra through. */
+	private void refuseTooManyUnpaidHolds(NewBooking request) {
+		int waiting = jdbc.sql("""
+				SELECT count(*) FROM booking
+				WHERE status = 'PENDING_PAYMENT' AND hold_expires_at > :now
+				  AND (lower(email) = lower(:email) OR regexp_replace(phone, '[ -]', '', 'g') = :phone)
+				""")
+				.param("now", OffsetDateTime.now(clock))
+				.param("email", request.email().strip())
+				.param("phone", request.phone().replaceAll("[ -]", ""))
+				.query(Integer.class)
+				.single();
+		if (waiting >= UNPAID_HOLDS) {
+			throw new TooManyUnpaidHolds();
 		}
 	}
 
