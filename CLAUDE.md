@@ -10,6 +10,9 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
 - Only a signature-verified Stripe webhook marks a booking paid.
 - Bookable from today to 14 days ahead. Same-day needs no notice. Slots count from the shift start.
 - Money in integer sen, times in `timestamptz`, shop timezone Asia/Kuala_Lumpur.
+- Data access: SQL through `JdbcClient` in repository classes for `booking`, `payment` and `availability`, because the row
+  lock, `ON CONFLICT` and the overlap rule are clearest as SQL. JPA only for plain create/read/update (catalog, and the
+  staff CRUD later). Do not convert booking or payment to JPA without a new spec.
 
 ## Commands
 - Database: `docker compose up -d` (port 5433)
