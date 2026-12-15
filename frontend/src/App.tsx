@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import BookingPage from './BookingPage'
 import BookingSummary from './BookingSummary'
+import ManagePage from './ManagePage'
 import PaymentCancelled from './PaymentCancelled'
 
 /** Three small addresses do not need a router. */
@@ -25,7 +26,7 @@ function App() {
   if (pathname.startsWith('/manage/')) {
     return (
       <Page title="Your booking">
-        <BookingSummary path={`/api/manage/${encodeURIComponent(pathname.slice('/manage/'.length))}`} />
+        <ManagePage token={pathname.slice('/manage/'.length)} />
       </Page>
     )
   }

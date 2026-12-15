@@ -15,3 +15,17 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   if (!response.ok) throw new ApiError(path, response.status)
   return response.json() as Promise<T>
 }
+
+/** Sends JSON and returns the status with whatever JSON came back, so callers can read error codes. */
+export async function postJson<T = { code?: string }>(
+  path: string,
+  body: unknown,
+): Promise<{ status: number; ok: boolean; body: T | undefined }> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const parsed = (await response.json().catch(() => undefined)) as T | undefined
+  return { status: response.status, ok: response.ok, body: parsed }
+}

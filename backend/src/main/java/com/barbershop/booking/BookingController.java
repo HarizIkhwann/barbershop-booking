@@ -1,7 +1,9 @@
 package com.barbershop.booking;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -14,6 +16,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,15 +40,30 @@ class BookingController {
 	record CheckoutResponse(String checkoutUrl) {
 	}
 
+	record RescheduleRequest(@NotNull OffsetDateTime startsAt) {
+	}
+
+	/** What the manage page shows. {@code canReschedule} is decided here, so the page never reads the clock. */
+	record ManageView(String status, String serviceName, String barberName, OffsetDateTime startsAt,
+			boolean rescheduled, boolean canReschedule) {
+	}
+
+	record SlotsResponse(List<OffsetDateTime> slots) {
+	}
+
 	private final BookingService bookings;
 
 	private final BookingRepository repository;
 
+	private final RescheduleService reschedules;
+
 	private final Clock clock;
 
-	BookingController(BookingService bookings, BookingRepository repository, Clock clock) {
+	BookingController(BookingService bookings, BookingRepository repository, RescheduleService reschedules,
+			Clock clock) {
 		this.bookings = bookings;
 		this.repository = repository;
+		this.reschedules = reschedules;
 		this.clock = clock;
 	}
 
@@ -89,8 +107,42 @@ class BookingController {
 	}
 
 	@GetMapping("/api/manage/{token}")
-	Summary manage(@PathVariable String token) {
-		return inShopTime(repository.summaryByManageToken(ManageTokens.hash(token)));
+	ManageView manage(@PathVariable String token) {
+		return view(token);
+	}
+
+	/** Free times to move to, for this booking's own service and barber. */
+	@GetMapping("/api/manage/{token}/slots")
+	SlotsResponse manageSlots(@PathVariable String token,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+		return new SlotsResponse(reschedules.slots(token, date));
+	}
+
+	@PostMapping("/api/manage/{token}/reschedule")
+	ManageView reschedule(@PathVariable String token, @Valid @RequestBody RescheduleRequest request) {
+		reschedules.move(token, request.startsAt());
+		return view(token);
+	}
+
+	@ExceptionHandler(RescheduleService.Refused.class)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	Map<String, String> refused(RescheduleService.Refused refusal) {
+		return Map.of("code", refusal.code());
+	}
+
+	@ExceptionHandler(RescheduleService.SlotTaken.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	Map<String, String> slotTaken() {
+		return Map.of("code", "slot_taken");
+	}
+
+	private ManageView view(String token) {
+		String hash = ManageTokens.hash(token);
+		Summary summary = inShopTime(repository.summaryByManageToken(hash));
+		var booking = repository.findByManageToken(hash)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such booking"));
+		return new ManageView(summary.status(), summary.serviceName(), summary.barberName(), summary.startsAt(),
+				booking.rescheduledAt() != null, reschedules.canMove(booking));
 	}
 
 	private Summary inShopTime(Optional<Summary> found) {
