@@ -6,14 +6,15 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import com.barbershop.availability.AvailabilityService;
+import com.barbershop.booking.BookingRepository.Offer;
 import com.barbershop.payment.PaymentGateway;
+import com.barbershop.payment.PaymentRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,12 +37,11 @@ class BookingService {
 			String email) {
 	}
 
-	private record Offer(String name, int durationMin, int priceSen) {
-	}
-
 	private static final Logger log = LoggerFactory.getLogger(BookingService.class);
 
-	private final JdbcClient jdbc;
+	private final BookingRepository bookingRepository;
+
+	private final PaymentRepository paymentRepository;
 
 	private final TransactionTemplate transaction;
 
@@ -53,9 +53,11 @@ class BookingService {
 
 	private final Clock clock;
 
-	BookingService(JdbcClient jdbc, TransactionTemplate transaction, AvailabilityService availability,
+	BookingService(BookingRepository bookingRepository, PaymentRepository paymentRepository,
+			TransactionTemplate transaction, AvailabilityService availability,
 			BookingLifecycle lifecycle, PaymentGateway payments, Clock clock) {
-		this.jdbc = jdbc;
+		this.bookingRepository = bookingRepository;
+		this.paymentRepository = paymentRepository;
 		this.transaction = transaction;
 		this.availability = availability;
 		this.lifecycle = lifecycle;
@@ -70,10 +72,7 @@ class BookingService {
 		}
 		refuseTooManyUnpaidHolds(request);
 		var barbers = availability.freeBarbers(request.serviceId(), request.startsAt(), request.barberId());
-		Offer offer = jdbc.sql("SELECT name, duration_min, price_sen FROM service WHERE id = :id")
-				.param("id", request.serviceId())
-				.query((rs, i) -> new Offer(rs.getString("name"), rs.getInt("duration_min"), rs.getInt("price_sen")))
-				.single();
+		Offer offer = bookingRepository.offer(request.serviceId());
 
 		// With "anyone free", someone else may take the first barber between the check and the insert.
 		long bookingId = barbers.stream()
@@ -85,14 +84,7 @@ class BookingService {
 		try {
 			var page = payments.createCheckout(new PaymentGateway.Checkout(bookingId, request.email().strip(),
 					DEPOSIT_SEN, "Deposit for " + offer.name()));
-			jdbc.sql("""
-					INSERT INTO payment (booking_id, stripe_session_id, amount_sen, status)
-					VALUES (:booking, :session, :amount, 'PENDING')
-					""")
-					.param("booking", bookingId)
-					.param("session", page.sessionId())
-					.param("amount", DEPOSIT_SEN)
-					.update();
+			paymentRepository.insertPending(bookingId, page.sessionId(), DEPOSIT_SEN);
 			return page.url();
 		}
 		catch (RuntimeException ex) {
@@ -104,16 +96,8 @@ class BookingService {
 
 	/** A second layer under the limit per address. Two requests at the same instant can slip one extra through. */
 	private void refuseTooManyUnpaidHolds(NewBooking request) {
-		int waiting = jdbc.sql("""
-				SELECT count(*) FROM booking
-				WHERE status = 'PENDING_PAYMENT' AND hold_expires_at > :now
-				  AND (lower(email) = lower(:email) OR regexp_replace(phone, '[ -]', '', 'g') = :phone)
-				""")
-				.param("now", OffsetDateTime.now(clock))
-				.param("email", request.email().strip())
-				.param("phone", request.phone().replaceAll("[ -]", ""))
-				.query(Integer.class)
-				.single();
+		int waiting = bookingRepository.countUnpaidHolds(OffsetDateTime.now(clock), request.email().strip(),
+				request.phone().replaceAll("[ -]", ""));
 		if (waiting >= UNPAID_HOLDS) {
 			throw new TooManyUnpaidHolds();
 		}
@@ -124,27 +108,10 @@ class BookingService {
 		OffsetDateTime to = from.plusMinutes(offer.durationMin());
 		try {
 			return Optional.of(transaction.execute(status -> {
-				lifecycle.expireStaleHolds(barberId, from, to);
-				return jdbc.sql("""
-						INSERT INTO booking (barber_id, service_id, customer_name, phone, email, starts_at, ends_at,
-						                     status, hold_expires_at, manage_token_hash, price_sen, deposit_sen)
-						VALUES (:barber, :service, :name, :phone, :email, :from, :to,
-						        'PENDING_PAYMENT', :holdUntil, :token, :price, :deposit)
-						RETURNING id
-						""")
-						.param("barber", barberId)
-						.param("service", request.serviceId())
-						.param("name", request.name().strip())
-						.param("phone", request.phone().strip())
-						.param("email", request.email().strip())
-						.param("from", from)
-						.param("to", to)
-						.param("holdUntil", OffsetDateTime.now(clock).plus(HOLD))
-						.param("token", ManageTokens.hash(ManageTokens.create()))
-						.param("price", offer.priceSen())
-						.param("deposit", DEPOSIT_SEN)
-						.query(Long.class)
-						.single();
+				bookingRepository.expireStaleHolds(barberId, OffsetDateTime.now(clock), from, to);
+				return bookingRepository.insertHold(barberId, request.serviceId(), request.name().strip(),
+						request.phone().strip(), request.email().strip(), from, to, OffsetDateTime.now(clock).plus(HOLD),
+						ManageTokens.hash(ManageTokens.create()), offer.priceSen(), DEPOSIT_SEN);
 			}));
 		}
 		catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
