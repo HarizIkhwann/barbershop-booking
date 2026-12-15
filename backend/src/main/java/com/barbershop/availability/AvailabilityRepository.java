@@ -52,14 +52,16 @@ class AvailabilityRepository {
 
 	/**
 	 * Bookings and time off that overlap the period, by barber. An unpaid hold counts only until it runs out,
-	 * whether or not anything has marked it expired yet.
+	 * whether or not anything has marked it expired yet. A booking being moved does not block itself:
+	 * pass its id as {@code ignoreBookingId}, or null.
 	 */
-	Map<Long, List<Busy>> busy(OffsetDateTime from, OffsetDateTime to, OffsetDateTime now) {
+	Map<Long, List<Busy>> busy(OffsetDateTime from, OffsetDateTime to, OffsetDateTime now, Long ignoreBookingId) {
 		record Row(long barberId, Busy busy) {
 		}
 		return jdbc.query("""
 				SELECT barber_id, starts_at, ends_at FROM booking
 				WHERE starts_at < ? AND ends_at > ?
+				  AND id <> COALESCE(CAST(? AS bigint), -1)
 				  AND (status IN ('CONFIRMED', 'COMPLETED', 'NO_SHOW')
 				       OR (status = 'PENDING_PAYMENT' AND (hold_expires_at IS NULL OR hold_expires_at > ?)))
 				UNION ALL
@@ -67,7 +69,7 @@ class AvailabilityRepository {
 				WHERE starts_at < ? AND ends_at > ?
 				""",
 				(rs, i) -> new Row(rs.getLong("barber_id"), new Busy(instant(rs, "starts_at"), instant(rs, "ends_at"))),
-				to, from, now, to, from)
+				to, from, ignoreBookingId, now, to, from)
 				.stream()
 				.collect(Collectors.groupingBy(Row::barberId, Collectors.mapping(Row::busy, Collectors.toList())));
 	}

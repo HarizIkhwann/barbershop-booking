@@ -33,16 +33,28 @@ public class AvailabilityService {
 	/** Free start times. A null {@code barberId} means any barber. */
 	@Transactional(readOnly = true)
 	public List<OffsetDateTime> slots(long serviceId, LocalDate date, Long barberId) {
+		return slots(serviceId, date, barberId, null);
+	}
+
+	/** As above, for a booking that is being moved: its own time counts as free. */
+	@Transactional(readOnly = true)
+	public List<OffsetDateTime> slots(long serviceId, LocalDate date, Long barberId, Long ignoreBookingId) {
 		Duration duration = duration(serviceId, date);
-		return freeStarts(date, duration, List.copyOf(days(date, barberId).values()));
+		return freeStarts(date, duration, List.copyOf(days(date, barberId, ignoreBookingId).values()));
 	}
 
 	/** The barbers who can take a booking that starts exactly then. */
 	@Transactional(readOnly = true)
 	public List<Long> freeBarbers(long serviceId, OffsetDateTime startsAt, Long barberId) {
+		return freeBarbers(serviceId, startsAt, barberId, null);
+	}
+
+	/** As above, for a booking that is being moved: its own time counts as free. */
+	@Transactional(readOnly = true)
+	public List<Long> freeBarbers(long serviceId, OffsetDateTime startsAt, Long barberId, Long ignoreBookingId) {
 		LocalDate date = startsAt.atZoneSameInstant(clock.getZone()).toLocalDate();
 		Duration duration = duration(serviceId, date);
-		return days(date, barberId).entrySet()
+		return days(date, barberId, ignoreBookingId).entrySet()
 				.stream()
 				.filter(day -> freeStarts(date, duration, List.of(day.getValue())).stream()
 						.anyMatch(start -> start.isEqual(startsAt)))
@@ -64,7 +76,7 @@ public class AvailabilityService {
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such service"));
 	}
 
-	private Map<Long, BarberDay> days(LocalDate date, Long barberId) {
+	private Map<Long, BarberDay> days(LocalDate date, Long barberId, Long ignoreBookingId) {
 		List<Long> barbers = repository.activeBarberIds();
 		if (barberId != null) {
 			if (!barbers.contains(barberId)) {
@@ -75,7 +87,8 @@ public class AvailabilityService {
 		var zone = clock.getZone();
 		var shifts = repository.shifts(date.getDayOfWeek().getValue());
 		var busy = repository.busy(date.atStartOfDay(zone).toOffsetDateTime(),
-				date.plusDays(1).atStartOfDay(zone).toOffsetDateTime(), OffsetDateTime.now(clock));
+				date.plusDays(1).atStartOfDay(zone).toOffsetDateTime(), OffsetDateTime.now(clock),
+				ignoreBookingId);
 		var days = new LinkedHashMap<Long, BarberDay>();
 		for (Long id : barbers) {
 			days.put(id, new BarberDay(shifts.getOrDefault(id, List.of()), busy.getOrDefault(id, List.of())));

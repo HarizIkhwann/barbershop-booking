@@ -25,6 +25,11 @@ class BookingRepository {
 			String phone, String email, String sessionId, String checkoutUrl) {
 	}
 
+	/** What a move needs to know about a booking found by its secret link. */
+	record Movable(long id, String status, long serviceId, long barberId, OffsetDateTime startsAt,
+			OffsetDateTime endsAt, OffsetDateTime rescheduledAt) {
+	}
+
 	private final JdbcClient jdbc;
 
 	BookingRepository(JdbcClient jdbc) {
@@ -176,6 +181,36 @@ class BookingRepository {
 						rs.getString("customer_name"), rs.getString("phone"), rs.getString("email"),
 						rs.getString("stripe_session_id"), rs.getString("checkout_url")))
 				.optional();
+	}
+
+	Optional<Movable> findByManageToken(String tokenHash) {
+		return movable("", tokenHash);
+	}
+
+	/** Locks the row until the surrounding transaction ends. */
+	Optional<Movable> lockByManageToken(String tokenHash) {
+		return movable(" FOR UPDATE", tokenHash);
+	}
+
+	private Optional<Movable> movable(String lock, String tokenHash) {
+		return jdbc.sql("""
+				SELECT id, status, service_id, barber_id, starts_at, ends_at, rescheduled_at
+				FROM booking WHERE manage_token_hash = :hash""" + lock)
+				.param("hash", tokenHash)
+				.query((rs, i) -> new Movable(rs.getLong("id"), rs.getString("status"), rs.getLong("service_id"),
+						rs.getLong("barber_id"), rs.getObject("starts_at", OffsetDateTime.class),
+						rs.getObject("ends_at", OffsetDateTime.class),
+						rs.getObject("rescheduled_at", OffsetDateTime.class)))
+				.optional();
+	}
+
+	void move(long bookingId, OffsetDateTime from, OffsetDateTime to, OffsetDateTime movedAt) {
+		jdbc.sql("UPDATE booking SET starts_at = :from, ends_at = :to, rescheduled_at = :at WHERE id = :id")
+				.param("from", from)
+				.param("to", to)
+				.param("at", movedAt)
+				.param("id", bookingId)
+				.update();
 	}
 
 	void expireAllStaleHolds(OffsetDateTime now) {
