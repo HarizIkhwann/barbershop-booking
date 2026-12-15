@@ -37,5 +37,5 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
 - Run backend checks with `./mvnw clean verify`: the VS Code Java extension writes into `target/`.
 - Hosting: Render free web service (Docker, `Dockerfile` at the root) and Neon Postgres, Singapore.
   Live at https://barbershop-booking-rpo7.onrender.com (first deploy 2026-12-15).
-  Every push to `main` deploys.
+  Every push to `main` deploys once its CI checks pass (Render: After CI Checks Pass).
 - Email provider not chosen yet. It must send through a web API: Render free blocks ports 25, 465, 587.
