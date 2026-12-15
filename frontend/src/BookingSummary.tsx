@@ -1,16 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJson } from './api'
 import { clockTime, dateParts } from './shopTime'
+import { STATUS } from './status'
 
 type Summary = { status: string; serviceName: string; barberName: string; startsAt: string }
-
-const STATUS: Record<string, string> = {
-  PENDING_PAYMENT: 'We are confirming your payment.',
-  CONFIRMED: 'Your booking is confirmed.',
-  EXPIRED: 'This booking is not confirmed. If you paid, the shop will contact you about a refund.',
-  COMPLETED: 'This visit is complete.',
-  NO_SHOW: 'This booking was missed.',
-}
 
 /** How often and how long to wait for the payment to be verified. */
 const CHECK_EVERY_MS = 2000
