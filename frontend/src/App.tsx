@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import BookingPage from './BookingPage'
 import BookingSummary from './BookingSummary'
+import PaymentCancelled from './PaymentCancelled'
 
 /** Three small addresses do not need a router. */
 function App() {
@@ -17,7 +18,7 @@ function App() {
   if (pathname === '/booking/cancelled') {
     return (
       <Page title="Payment not finished">
-        <p>You have not been charged. The time stays held for 10 minutes, then opens again.</p>
+        <PaymentCancelled />
       </Page>
     )
   }

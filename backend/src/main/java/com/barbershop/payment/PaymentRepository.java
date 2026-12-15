@@ -20,14 +20,15 @@ public class PaymentRepository {
 		this.jdbc = jdbc;
 	}
 
-	public void insertPending(long bookingId, String sessionId, int amountSen) {
+	public void insertPending(long bookingId, String sessionId, int amountSen, String checkoutUrl) {
 		jdbc.sql("""
-				INSERT INTO payment (booking_id, stripe_session_id, amount_sen, status)
-				VALUES (:booking, :session, :amount, 'PENDING')
+				INSERT INTO payment (booking_id, stripe_session_id, amount_sen, status, checkout_url)
+				VALUES (:booking, :session, :amount, 'PENDING', :url)
 				""")
 				.param("booking", bookingId)
 				.param("session", sessionId)
 				.param("amount", amountSen)
+				.param("url", checkoutUrl)
 				.update();
 	}
 

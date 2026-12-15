@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Barber, Service } from './api'
+import { attemptFor, forgetAttempt, HOLD_MS, saveAttempt } from './attempt'
 import { clockTime, dateParts } from './shopTime'
 
 type Props = {
@@ -38,22 +39,34 @@ function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
+    const details = {
+      serviceId: service.id,
+      barberId: barber?.id,
+      startsAt: slot,
+      name: fields.get('name'),
+      phone: fields.get('phone'),
+      email: fields.get('email'),
+    }
+    // The same details send the same key, so pressing Back from Stripe and trying again finds the same hold.
+    const attempt = attemptFor(JSON.stringify(details))
+    saveAttempt(attempt)
+    const sentAt = Date.now()
     setSending(true)
     setProblem(undefined)
     try {
       const response = await fetch('/api/bookings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          serviceId: service.id,
-          barberId: barber?.id,
-          startsAt: slot,
-          name: fields.get('name'),
-          phone: fields.get('phone'),
-          email: fields.get('email'),
-        }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+        body: JSON.stringify(details),
       })
-      if (response.status === 409) return onTaken()
+      if (response.status === 409) {
+        const { code } = (await response.json().catch(() => ({}))) as { code?: string }
+        if (code !== 'in_progress') return onTaken()
+        setProblem('Still starting your payment. Try again in a few seconds.')
+        setSending(false)
+        return
+      }
+      if (response.status === 422) forgetAttempt()
       if (!response.ok) {
         setProblem(
           response.status === 429
@@ -64,6 +77,9 @@ function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
         return
       }
       const { checkoutUrl } = (await response.json()) as { checkoutUrl: string }
+      // A repeat gets the same page back, and the hold has not been extended.
+      const holdEndsAt = attempt.checkoutUrl === checkoutUrl && attempt.holdEndsAt ? attempt.holdEndsAt : sentAt + HOLD_MS
+      saveAttempt({ ...attempt, checkoutUrl, holdEndsAt })
       window.location.assign(checkoutUrl)
     } catch {
       setProblem('We could not reach the shop. Check your connection, then try again.')
