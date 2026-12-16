@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 class PageController {
 
-	@GetMapping({ "/booking/success", "/booking/cancelled", "/manage/{token}" })
+	@GetMapping({ "/booking/success", "/booking/cancelled", "/manage/{token}", "/staff" })
 	String page() {
 		return "forward:/index.html";
 	}

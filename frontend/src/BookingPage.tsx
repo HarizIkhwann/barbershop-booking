@@ -192,6 +192,9 @@ function BookingPage() {
             )}
           </>
         )}
+        <p>
+          <a href="/staff">Staff login</a>
+        </p>
       </main>
     </>
   )

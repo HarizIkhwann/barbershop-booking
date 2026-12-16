@@ -233,3 +233,29 @@ button:disabled {
 a {
   color: var(--blue);
 }
+
+.visit {
+  padding: 0.5rem 0 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.visit p {
+  margin: 0.25rem 0;
+}
+
+.visit button {
+  margin-right: 0.5rem;
+}
+
+button.quiet {
+  color: var(--blue);
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.hint {
+  padding: 0.75rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

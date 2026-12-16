@@ -59,7 +59,7 @@ class CatalogApiTest {
 	@Test
 	void otherEndpointsNeedLogin() throws Exception {
 		mvc.perform(get("/api/staff/bookings"))
-				.andExpect(status().isForbidden());
+				.andExpect(status().isUnauthorized());
 	}
 
 	private long barber(String email, String name, boolean active) {

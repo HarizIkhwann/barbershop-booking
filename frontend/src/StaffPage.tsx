@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { ApiError, getJson } from './api'
+import { clockTime, dateParts } from './shopTime'
+import { staffPost } from './staffApi'
+
+type Outcome = 'COMPLETED' | 'NO_SHOW'
+
+type Visit = {
+  id: number
+  status: 'CONFIRMED' | Outcome
+  startsAt: string
+  serviceName: string
+  customerName: string
+  phone: string
+  email: string | null
+  actions: Outcome[]
+}
+
+type Day = { date: string; today: string; bookings: Visit[] }
+
+const STATUS_NAME = { CONFIRMED: 'Booked', COMPLETED: 'Completed', NO_SHOW: 'No-show' }
+const ACTION_NAME = { COMPLETED: 'Completed', NO_SHOW: 'No-show' }
+
+const PROBLEMS: Record<string, string> = {
+  not_started: 'That booking has not started yet.',
+  final: 'It is too late to change that one.',
+  not_confirmed: 'That booking is no longer open.',
+}
+
+/** The barber's page: log in, see a day's bookings, and close them. */
+function StaffPage() {
+  const [name, setName] = useState<string | null>()
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    getJson<{ name: string }>('/api/staff/me')
+      .then((me) => setName(me.name))
+      .catch((error) => {
+        if (error instanceof ApiError && error.status === 401) setName(null)
+        else setFailed(true)
+      })
+  }, [])
+
+  const loggedOut = useCallback(() => setName(null), [])
+
+  if (failed) return <p role="alert">We could not reach the shop. Reload the page.</p>
+  if (name === undefined) return <p role="status">Loading…</p>
+  if (name === null) return <Login onLogin={setName} />
+  return <DayView name={name} onLoggedOut={loggedOut} />
+}
+
+function Login({ onLogin }: { onLogin: (name: string) => void }) {
+  const [demo, setDemo] = useState<{ email: string; password: string }>()
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState<string>()
+
+  useEffect(() => {
+    fetch('/api/staff/demo')
+      .then(async (response) => {
+        if (response.status === 200) setDemo(await response.json())
+      })
+      .catch(() => {})
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setSending(true)
+    setProblem(undefined)
+    try {
+      const response = await staffPost(
+        '/api/staff/login',
+        new URLSearchParams({ email: String(fields.get('email')), password: String(fields.get('password')) }),
+      )
+      if (response.ok) return onLogin(((await response.json()) as { name: string }).name)
+      setProblem(
+        response.status === 429
+          ? 'Too many attempts. Try again in 10 minutes.'
+          : response.status === 401
+            ? 'Wrong email or password.'
+            : 'We could not log you in. Reload the page, then try again.',
+      )
+    } catch {
+      setProblem('We could not reach the shop. Check your connection, then try again.')
+    }
+    setSending(false)
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h2>Barber login</h2>
+      {demo && (
+        <p className="hint">
+          This is a demo. Log in as <code>{demo.email}</code> with the password <code>{demo.password}</code>.
+        </p>
+      )}
+      <label>
+        Email
+        <input name="email" type="email" autoComplete="username" required />
+      </label>
+      <label>
+        Password
+        <input name="password" type="password" autoComplete="current-password" required />
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+      <button type="submit" disabled={sending}>
+        {sending ? 'Logging in…' : 'Log in'}
+      </button>
+    </form>
+  )
+}
+
+function addDays(date: string, days: number) {
+  const day = new Date(`${date}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + days)
+  return day.toISOString().slice(0, 10)
+}
+
+function DayView({ name, onLoggedOut }: { name: string; onLoggedOut: () => void }) {
+  const [date, setDate] = useState<string>()
+  const [day, setDay] = useState<Day>()
+  const [problem, setProblem] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getJson<Day>(`/api/staff/bookings${date ? `?date=${date}` : ''}`, controller.signal)
+      .then(setDay)
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        if (error instanceof ApiError && error.status === 401) onLoggedOut()
+        else setProblem('We could not load the bookings. Reload the page.')
+      })
+    return () => controller.abort()
+  }, [date, version, onLoggedOut])
+
+  function show(next: string) {
+    setProblem(undefined)
+    setDay(undefined)
+    setDate(next)
+  }
+
+  async function close(visit: Visit, status: Outcome) {
+    setSaving(true)
+    setProblem(undefined)
+    try {
+      const response = await staffPost(`/api/staff/bookings/${visit.id}/close`, { status })
+      if (response.status === 401) return onLoggedOut()
+      if (!response.ok) {
+        const { code } = (await response.json().catch(() => ({}))) as { code?: string }
+        setProblem(PROBLEMS[code ?? ''] ?? 'That did not save. Reload the page, then try again.')
+      }
+      setVersion((current) => current + 1)
+    } catch {
+      setProblem('We could not reach the shop. Check your connection, then try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function logOut() {
+    try {
+      const response = await staffPost('/api/staff/logout')
+      if (response.ok || response.status === 401) return onLoggedOut()
+    } catch {
+      // Falls through to the message.
+    }
+    setProblem('We could not log you out. Try again.')
+  }
+
+  return (
+    <>
+      <p>
+        Logged in as {name}.{' '}
+        <button type="button" className="quiet" onClick={logOut}>
+          Log out
+        </button>
+      </p>
+      {problem && <p role="alert">{problem}</p>}
+      {!day ? (
+        !problem && <p role="status">Loading bookings…</p>
+      ) : (
+        <>
+          <h2>
+            {day.date === day.today ? 'Today, ' : ''}
+            {dateParts(day.date).long}
+          </h2>
+          <p className="chips">
+            <button type="button" className="quiet" onClick={() => show(addDays(day.date, -1))}>
+              Previous day
+            </button>
+            {day.date !== day.today && (
+              <button type="button" className="quiet" onClick={() => show(day.today)}>
+                Today
+              </button>
+            )}
+            <button type="button" className="quiet" onClick={() => show(addDays(day.date, 1))}>
+              Next day
+            </button>
+          </p>
+          {day.bookings.length === 0 && <p role="status">No bookings on this day.</p>}
+          {day.bookings.map((visit) => (
+            <article key={visit.id} className="visit">
+              <h3>
+                {clockTime(visit.startsAt)} · {visit.serviceName}
+              </h3>
+              <p>
+                {visit.customerName} · {visit.phone}
+                {visit.email && ` · ${visit.email}`}
+              </p>
+              <p>
+                <strong>{STATUS_NAME[visit.status]}</strong>
+              </p>
+              {visit.actions.map((action) => (
+                <button key={action} type="button" disabled={saving} onClick={() => close(visit, action)}>
+                  Mark {ACTION_NAME[action].toLowerCase()}
+                </button>
+              ))}
+            </article>
+          ))}
+        </>
+      )}
+    </>
+  )
+}
+
+export default StaffPage
