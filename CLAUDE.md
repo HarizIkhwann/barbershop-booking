@@ -35,6 +35,8 @@ https://claude.ai/artifact/FRcTWNYFXMrecsYoHctWZG
   Missing: an email provider (emails are only logged).
 - M3 reschedule built: a confirmed booking moves once, to another time with the same barber and service, until 24 hours
   before it starts (`POST /api/manage/{token}/reschedule`, `rescheduled_at`).
+- M4 barber login built: `/staff` shows a barber's day and marks visits completed or no-show. `app.demo=true` (demo and
+  dev profiles) masks customers, shows the demo password `barber-demo` and adds finished sample visits.
 - Booking and lookups are rate limited per address (`ratelimit/`, in memory); 2 unpaid holds per email or phone.
 - Run backend checks with `./mvnw clean verify`: the VS Code Java extension writes into `target/`.
 - Hosting: Render free web service (Docker, `Dockerfile` at the root) and Neon Postgres, Singapore.
