@@ -185,6 +185,15 @@ class StaffTest extends StaffSupport {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM booking", Integer.class)).isZero();
 	}
 
+	@Test
+	void thereIsNoBuiltInLoginPage() throws Exception {
+		for (String path : List.of("/login", "/logout", "/default-ui.css")) {
+			var reply = read(path);
+			assertThat(reply.status()).as(path).isEqualTo(403);
+			assertThat(reply.body()).as(path).doesNotContain("<form");
+		}
+	}
+
 	private long barber(String email, String name) {
 		long staff = jdbc.queryForObject(
 				"INSERT INTO staff_user (email, password_hash, role) VALUES (?, ?, 'BARBER') RETURNING id", Long.class,
