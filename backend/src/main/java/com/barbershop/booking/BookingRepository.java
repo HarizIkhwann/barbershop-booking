@@ -1,6 +1,10 @@
 package com.barbershop.booking;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -28,6 +32,17 @@ class BookingRepository {
 	/** What a move needs to know about a booking found by its secret link. */
 	record Movable(long id, String status, long serviceId, long barberId, OffsetDateTime startsAt,
 			OffsetDateTime endsAt, OffsetDateTime rescheduledAt) {
+	}
+
+	/** A booking as its barber sees it. */
+	record Visit(long id, String status, OffsetDateTime startsAt, OffsetDateTime endsAt, String serviceName,
+			String customerName, String phone, String email) {
+	}
+
+	record Service(long id, int durationMin, int priceSen) {
+	}
+
+	record Shift(LocalTime start, LocalTime end) {
 	}
 
 	private final JdbcClient jdbc;
@@ -217,6 +232,121 @@ class BookingRepository {
 		jdbc.sql("UPDATE booking SET status = 'EXPIRED' WHERE status = 'PENDING_PAYMENT' AND hold_expires_at <= :now")
 				.param("now", now)
 				.update();
+	}
+
+	/** Confirmed and closed bookings starting in the period, earliest first. */
+	List<Visit> visits(long barberId, OffsetDateTime from, OffsetDateTime to) {
+		return visits("b.barber_id = :barber AND b.starts_at >= :from AND b.starts_at < :to")
+				.param("barber", barberId)
+				.param("from", from)
+				.param("to", to)
+				.query(BookingRepository::visit)
+				.list();
+	}
+
+	Optional<Visit> visit(long bookingId, long barberId) {
+		return jdbc.sql("""
+				SELECT b.id, b.status, b.starts_at, b.ends_at, s.name AS service, b.customer_name, b.phone, b.email
+				FROM booking b JOIN service s ON s.id = b.service_id
+				WHERE b.id = :id AND b.barber_id = :barber
+				""")
+				.param("id", bookingId)
+				.param("barber", barberId)
+				.query(BookingRepository::visit)
+				.optional();
+	}
+
+	private JdbcClient.StatementSpec visits(String condition) {
+		return jdbc.sql("""
+				SELECT b.id, b.status, b.starts_at, b.ends_at, s.name AS service, b.customer_name, b.phone, b.email
+				FROM booking b JOIN service s ON s.id = b.service_id
+				WHERE b.status IN ('CONFIRMED', 'COMPLETED', 'NO_SHOW') AND %s
+				ORDER BY b.starts_at
+				""".formatted(condition));
+	}
+
+	private static Visit visit(ResultSet rs, int row) throws SQLException {
+		return new Visit(rs.getLong("id"), rs.getString("status"), rs.getObject("starts_at", OffsetDateTime.class),
+				rs.getObject("ends_at", OffsetDateTime.class), rs.getString("service"), rs.getString("customer_name"),
+				rs.getString("phone"), rs.getString("email"));
+	}
+
+	/**
+	 * Closes a started booking of this barber. A closed one can still be swapped if it started on or after
+	 * {@code swappableFrom}. One statement, so two taps cannot get in each other's way.
+	 */
+	boolean close(long bookingId, long barberId, String status, OffsetDateTime now, OffsetDateTime swappableFrom) {
+		return jdbc.sql("""
+				UPDATE booking SET status = :status
+				WHERE id = :id AND barber_id = :barber AND starts_at <= :now
+				  AND (status = 'CONFIRMED' OR (status IN ('COMPLETED', 'NO_SHOW') AND starts_at >= :swappableFrom))
+				""")
+				.param("status", status)
+				.param("id", bookingId)
+				.param("barber", barberId)
+				.param("now", now)
+				.param("swappableFrom", swappableFrom)
+				.update() == 1;
+	}
+
+	/** Waits for any other transaction making sample bookings for this barber. */
+	void lockSamples(long barberId) {
+		jdbc.sql("SELECT pg_advisory_xact_lock(:barber)").param("barber", barberId).query((rs, i) -> true).single();
+	}
+
+	boolean hasSamples(long barberId, String emailDomain, OffsetDateTime from, OffsetDateTime to) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM booking WHERE barber_id = :barber AND email LIKE :email
+				               AND starts_at >= :from AND starts_at < :to)
+				""")
+				.param("barber", barberId)
+				.param("email", "%@" + emailDomain)
+				.param("from", from)
+				.param("to", to)
+				.query(Boolean.class)
+				.single();
+	}
+
+	List<Shift> shifts(long barberId, int weekday) {
+		return jdbc.sql("""
+				SELECT start_time, end_time FROM working_hours
+				WHERE barber_id = :barber AND weekday = :weekday ORDER BY start_time
+				""")
+				.param("barber", barberId)
+				.param("weekday", weekday)
+				.query((rs, i) -> new Shift(rs.getObject("start_time", LocalTime.class),
+						rs.getObject("end_time", LocalTime.class)))
+				.list();
+	}
+
+	List<Service> activeServices() {
+		return jdbc.sql("SELECT id, duration_min, price_sen FROM service WHERE active ORDER BY id")
+				.query((rs, i) -> new Service(rs.getLong("id"), rs.getInt("duration_min"), rs.getInt("price_sen")))
+				.list();
+	}
+
+	/** Adds a confirmed booking with no payment, unless the time is taken. */
+	boolean insertSample(long barberId, Service service, String name, String phone, String email, OffsetDateTime from,
+			OffsetDateTime to, String tokenHash, int depositSen) {
+		return jdbc.sql("""
+				INSERT INTO booking (barber_id, service_id, customer_name, phone, email, starts_at, ends_at, status,
+				                     manage_token_hash, price_sen, deposit_sen)
+				SELECT :barber, :service, :name, :phone, :email, :from, :to, 'CONFIRMED', :token, :price, :deposit
+				WHERE NOT EXISTS (SELECT 1 FROM time_off
+				                  WHERE barber_id = :barber AND starts_at < :to AND ends_at > :from)
+				ON CONFLICT DO NOTHING
+				""")
+				.param("barber", barberId)
+				.param("service", service.id())
+				.param("name", name)
+				.param("phone", phone)
+				.param("email", email)
+				.param("from", from)
+				.param("to", to)
+				.param("token", tokenHash)
+				.param("price", service.priceSen())
+				.param("deposit", depositSen)
+				.update() == 1;
 	}
 
 	Optional<Summary> summaryByPaymentSession(String sessionId) {

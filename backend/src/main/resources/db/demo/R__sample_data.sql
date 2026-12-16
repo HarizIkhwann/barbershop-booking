@@ -1,9 +1,10 @@
 -- Sample data. Loaded only with the "dev" (local) or "demo" (live site) profile.
--- The password hash is not a valid hash, so these accounts cannot log in.
+-- Both barbers have the public demo password "barber-demo". This is its BCrypt hash.
+-- DO UPDATE, so databases seeded before there was a login get it too.
 INSERT INTO staff_user (email, password_hash, role) VALUES
-    ('ali@example.com', '!', 'BARBER'),
-    ('siva@example.com', '!', 'BARBER')
-ON CONFLICT (email) DO NOTHING;
+    ('ali@example.com', '$2a$10$zJkEOf.r63B0xCTYHUxzbuixrEtsL9BoyHKr8B8uWV4B8PBDT0wDW', 'BARBER'),
+    ('siva@example.com', '$2a$10$zJkEOf.r63B0xCTYHUxzbuixrEtsL9BoyHKr8B8uWV4B8PBDT0wDW', 'BARBER')
+ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash;
 
 INSERT INTO barber (staff_user_id, display_name)
 SELECT s.id, v.name
