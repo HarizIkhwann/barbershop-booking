@@ -107,6 +107,23 @@ class BookingRepository {
 				.single();
 	}
 
+	/**
+	 * Takes a shared lock on the barber's row until the surrounding transaction ends. Making a hold or a move takes
+	 * it, and adding time off takes the exclusive lock, so the two cannot miss each other.
+	 */
+	void lockBarberShared(long barberId) {
+		jdbc.sql("SELECT id FROM barber WHERE id = :id FOR SHARE").param("id", barberId).query(Long.class).optional();
+	}
+
+	boolean inTimeOff(long barberId, OffsetDateTime from, OffsetDateTime to) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM time_off WHERE barber_id = :barber AND starts_at < :to AND ends_at > :from)")
+				.param("barber", barberId)
+				.param("from", from)
+				.param("to", to)
+				.query(Boolean.class)
+				.single();
+	}
+
 	/** True when another booking or time off overlaps the period. */
 	boolean overlaps(long bookingId, long barberId, OffsetDateTime from, OffsetDateTime to) {
 		return jdbc.sql("""

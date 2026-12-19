@@ -40,3 +40,15 @@ export function partsOfDay(slots: string[]) {
 }
 
 export const money = (sen: number) => `RM${(sen / 100).toFixed(sen % 100 ? 2 : 0)}`
+
+/** A date moved by whole days, as YYYY-MM-DD. */
+export function addDays(date: string, days: number) {
+  const day = new Date(`${date}T00:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + days)
+  return day.toISOString().slice(0, 10)
+}
+
+/** "2027-01-07T14:00:00+08:00" becomes "Thursday, 7 January, 2:00 pm". */
+export function dateAndTime(slot: string): string {
+  return `${dateParts(slot.slice(0, 10)).long}, ${clockTime(slot)}`
+}

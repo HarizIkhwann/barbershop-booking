@@ -34,6 +34,7 @@ class BookingMover {
 	 * transaction. {@code usesCustomersMove} marks the booking as moved, which is the customer's one free move.
 	 */
 	void place(Movable booking, long barberId, OffsetDateTime requested, boolean usesCustomersMove) {
+		repository.lockBarberShared(barberId);
 		long minutes = Duration.between(booking.startsAt(), booking.endsAt()).toMinutes();
 		OffsetDateTime to = requested.plusMinutes(minutes);
 		// The database's no-overlap rule cannot read the clock, so holds that ran out must be marked first.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJson } from './api'
-import { clockTime, dateParts } from './shopTime'
+import { addDays, clockTime, dateParts } from './shopTime'
 import { staffPost } from './staffApi'
 import OwnerView from './OwnerView'
 import { Badge, Field, Loading, Notice } from './ui'
@@ -124,12 +124,6 @@ function Login({ onLogin }: { onLogin: () => void }) {
       </button>
     </form>
   )
-}
-
-function addDays(date: string, days: number) {
-  const day = new Date(`${date}T00:00:00Z`)
-  day.setUTCDate(day.getUTCDate() + days)
-  return day.toISOString().slice(0, 10)
 }
 
 function DayView({ name, onLoggedOut }: { name: string; onLoggedOut: () => void }) {
