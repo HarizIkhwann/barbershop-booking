@@ -6,9 +6,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import java.time.Clock;
 
-import com.barbershop.TestcontainersConfiguration;
+import static org.mockito.Mockito.when;
 
+import com.barbershop.TestcontainersConfiguration;
+import com.barbershop.payment.PaymentGateway;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -25,6 +30,15 @@ class BarberAdminTest extends CatalogAdminSupport {
 
 	static Clock shopClock() {
 		return clock();
+	}
+
+	/** A payment provider that is set up, so a booking is refused for its own reasons, not for lack of one. */
+	@MockitoBean
+	PaymentGateway payments;
+
+	@BeforeEach
+	void paymentsAreSetUp() {
+		when(payments.isConfigured()).thenReturn(true);
 	}
 
 	private static String add(String name, String email, String password) {
@@ -172,7 +186,7 @@ class BarberAdminTest extends CatalogAdminSupport {
 				{"serviceId":1,"barberId":%d,"startsAt":"2027-01-08T11:00:00+08:00",
 				 "name":"Test","phone":"012-111 2222","email":"t@example.com"}
 				""".formatted(siva)));
-		assertThat(attempt.status()).isBetween(400, 499);
+		assertThat(attempt.status()).as(attempt.body()).isEqualTo(404);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM booking", Integer.class)).isZero();
 		write("/api/staff/logout", "");
 		assertThat(login("siva@example.com", "secret-password").status()).isEqualTo(401);
