@@ -162,7 +162,8 @@ function ServicesTab({ onLoggedOut }: { onLoggedOut: () => void }) {
               <li key={service.id} className="visit">
                 <span className="when">{service.durationMin} min</span>
                 <span className="what">
-                  <strong>{service.name}</strong>, {money(service.priceSen)}
+                  <strong>{service.name}</strong>
+                  <span>{money(service.priceSen)}</span>
                 </span>
                 <span className="who-line">
                   <Badge tone={service.active ? 'ok' : 'neutral'}>{service.active ? 'On' : 'Off'}</Badge>

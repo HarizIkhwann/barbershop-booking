@@ -829,7 +829,7 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: 0.75rem;
-  align-items: end;
+  align-items: start;
   margin-bottom: 1.25rem;
 }
 
