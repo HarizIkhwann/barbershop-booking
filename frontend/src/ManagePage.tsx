@@ -38,7 +38,7 @@ function ManagePage({ token }: { token: string }) {
 
   return (
     <>
-      <div className="card" role="status">
+      <div className="paper" role="status">
         <h2>{moved ? 'Your time has been changed.' : STATUS[booking.status]}</h2>
         <div className="receipt">
           <strong>{booking.serviceName}</strong>

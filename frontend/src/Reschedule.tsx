@@ -85,7 +85,7 @@ function Reschedule({ token, booking, onMoved, onStale, onClose }: Props) {
   }
 
   return (
-    <section className="card" aria-label="Change your time">
+    <section className="paper" aria-label="Change your time">
       <h2>Change your time</h2>
       <p className="muted">
         {booking.serviceName} with {booking.barberName}. You can change it once, up to 24 hours before.

@@ -17,7 +17,7 @@ function PaymentCancelled() {
   if (attempt?.checkoutUrl && left > 0) {
     const minutes = Math.ceil(left / 60000)
     return (
-      <div className="card">
+      <div className="paper">
         <p>
           You have not been charged. Your time is still held for about {minutes} {minutes === 1 ? 'minute' : 'minutes'}.
         </p>
@@ -30,7 +30,7 @@ function PaymentCancelled() {
     )
   }
   return (
-    <div className="card">
+    <div className="paper">
       <Notice>You have not been charged. The hold has ended, so pick a time again.</Notice>
       <a className="btn" href="/">
         Pick a time

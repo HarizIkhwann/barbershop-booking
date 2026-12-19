@@ -86,7 +86,7 @@ function BookingPage() {
   if (catalogFailed) {
     return (
       <>
-        <h1>Book a haircut</h1>
+        <h1>Book a chair</h1>
         <Problem onRetry={retry}>The shop list did not load.</Problem>
       </>
     )
@@ -96,14 +96,14 @@ function BookingPage() {
 
   return (
     <>
-      <h1>Book a haircut</h1>
+      <h1>Book a chair</h1>
       <p className="lede">Pick a time, then pay a RM10 deposit to hold it. The deposit comes off the price.</p>
       <Steps current={step} labels={STEPS} />
 
       <div className="flow with-summary">
         <div>
           {step === 0 && (
-            <section className="card">
+            <section className="paper">
               <h2 ref={heading} tabIndex={-1}>
                 Choose a service
               </h2>
@@ -119,6 +119,7 @@ function BookingPage() {
                         onChange={() => setServiceId(service.id)}
                       />
                       <span className="name">{service.name}</span>
+                      <span className="leader" aria-hidden="true" />
                       <span className="length">{service.durationMin} min</span>
                       <span className="price">{money(service.priceSen)}</span>
                     </label>
@@ -134,7 +135,7 @@ function BookingPage() {
           )}
 
           {step === 1 && (
-            <section className="card">
+            <section className="paper">
               <h2 ref={heading} tabIndex={-1}>
                 Pick a barber and a time
               </h2>
@@ -183,7 +184,7 @@ function BookingPage() {
           )}
 
           {step === 2 && slot && chosenService && (
-            <section className="card">
+            <section className="paper">
               <h2 ref={heading} tabIndex={-1}>
                 Your details
               </h2>
@@ -191,7 +192,7 @@ function BookingPage() {
             </section>
           )}
           {step === 2 && !slot && (
-            <section className="card">
+            <section className="paper">
               <Notice>That time is no longer available.</Notice>
               <button type="button" onClick={() => setStep(1)}>
                 Pick another time
@@ -201,7 +202,7 @@ function BookingPage() {
         </div>
 
         <aside className="summary" aria-label="Your booking so far">
-          <h2>Your booking</h2>
+          <h2>Booking slip</h2>
           <dl>
             <dt>Service</dt>
             <dd>{chosenService?.name ?? '—'}</dd>
@@ -211,9 +212,11 @@ function BookingPage() {
             <dd>{slot ? `${dateParts(date).weekday} ${dateParts(date).day} ${dateParts(date).month}, ${clockTime(slot)}` : '—'}</dd>
             <dt>Price</dt>
             <dd>{chosenService ? money(chosenService.priceSen) : '—'}</dd>
-            <dt className="total">Pay now</dt>
-            <dd className="total">RM10 deposit</dd>
           </dl>
+          <div className="stub">
+            <span>Pay now</span>
+            <span>RM10 deposit</span>
+          </div>
         </aside>
       </div>
     </>

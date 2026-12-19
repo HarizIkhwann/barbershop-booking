@@ -39,7 +39,7 @@ export function TimeGrid({
   onPick: (slot: string) => void
 }) {
   return (
-    <>
+    <div className="ledger">
       {partsOfDay(slots).map((part) => (
         <div key={part.name}>
           <h3>{part.name}</h3>
@@ -54,6 +54,6 @@ export function TimeGrid({
           </ul>
         </div>
       ))}
-    </>
+    </div>
   )
 }

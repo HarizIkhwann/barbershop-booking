@@ -88,7 +88,7 @@ function Login({ onLogin }: { onLogin: (name: string) => void }) {
   }
 
   return (
-    <form className="card login" onSubmit={submit}>
+    <form className="paper login" onSubmit={submit}>
       <h2>Barber login</h2>
       {demo && (
         <Notice>

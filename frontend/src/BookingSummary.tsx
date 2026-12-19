@@ -45,7 +45,7 @@ function BookingSummary({ path }: { path: string }) {
   if (failed) return <Notice tone="error" alert>{failed}</Notice>
   if (!summary) return <Loading>Looking up your booking…</Loading>
   return (
-    <div className="card" role="status">
+    <div className="paper" role="status">
       <h2>{STATUS[summary.status]}</h2>
       <div className="receipt">
         <strong>{summary.serviceName}</strong>
