@@ -752,6 +752,12 @@ button:disabled {
 
 .login {
   max-width: 26rem;
+  margin-inline: auto;
+}
+
+/* On the login page the title sits over the centred form. */
+main:has(> .login) > h1 {
+  text-align: center;
 }
 
 /* Phones: the slip stays in view as a slim bar showing when and what is paid now. */
