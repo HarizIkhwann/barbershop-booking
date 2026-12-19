@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getJson, postJson } from './api'
-import { bookableDates, clockTime, dateParts, partsOfDay } from './shopTime'
+import { DayPicker, TimeGrid } from './pickers'
+import { bookableDates, clockTime, dateParts } from './shopTime'
+import { Loading, Notice } from './ui'
 
 export type Manage = {
   status: string
@@ -83,81 +85,49 @@ function Reschedule({ token, booking, onMoved, onStale, onClose }: Props) {
   }
 
   return (
-    <section aria-label="Change your time">
+    <section className="card" aria-label="Change your time">
       <h2>Change your time</h2>
-      <p>
+      <p className="muted">
         {booking.serviceName} with {booking.barberName}. You can change it once, up to 24 hours before.
       </p>
-      <fieldset>
-        <legend>Day</legend>
-        <div className="days">
-          {dates.map((value) => {
-            const parts = dateParts(value)
-            return (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="date"
-                  aria-label={parts.long}
-                  checked={date === value}
-                  onChange={() => setDate(value)}
-                />
-                <span>{parts.weekday}</span>
-                <strong>{parts.day}</strong>
-                <span>{parts.month}</span>
-              </label>
-            )
-          })}
-        </div>
-      </fieldset>
+      <DayPicker dates={dates} value={date} onChange={setDate} />
 
       <section aria-live="polite">
-        <h3>Free times on {dateParts(date).long}</h3>
+        <h2>Free times on {dateParts(date).long}</h2>
         {!current ? (
-          <p>Checking the appointment book…</p>
+          <Loading>Checking the appointment book…</Loading>
         ) : !current.slots ? (
-          <div role="alert">
+          <Notice tone="error" alert>
             <p>The free times did not load. Check your connection, then try again.</p>
             <button type="button" onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </button>
-          </div>
+          </Notice>
         ) : current.slots.length === 0 ? (
-          <p>Nothing free on this day. Try another day.</p>
+          <p className="muted">Nothing free on this day. Try another day.</p>
         ) : (
-          partsOfDay(current.slots).map((part) => (
-            <div className="part" key={part.name}>
-              <h3>{part.name}</h3>
-              <ul>
-                {part.slots.map((time) => (
-                  <li key={time}>
-                    <button
-                      type="button"
-                      aria-pressed={picked?.date === date && picked?.slot === time}
-                      onClick={() => setPicked({ date, slot: time })}
-                    >
-                      {clockTime(time)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
+          <TimeGrid slots={current.slots} picked={slot} onPick={(time) => setPicked({ date, slot: time })} />
         )}
       </section>
 
-      {problem && <p role="alert">{problem}</p>}
-      {slot && (
-        <p>
-          Move to {dateParts(date).long}, {clockTime(slot)}?
-        </p>
+      {problem && (
+        <Notice tone="error" alert>
+          {problem}
+        </Notice>
       )}
-      <button type="button" onClick={confirm} disabled={!slot || sending}>
-        {sending ? 'Changing…' : 'Change my time'}
-      </button>{' '}
-      <button type="button" onClick={onClose} disabled={sending}>
-        Keep my time
-      </button>
+      {slot && (
+        <Notice>
+          Move to {dateParts(date).long}, {clockTime(slot)}?
+        </Notice>
+      )}
+      <div className="actions">
+        <button type="button" className="quiet" onClick={onClose} disabled={sending}>
+          Keep my time
+        </button>
+        <button type="button" className="grow" onClick={confirm} disabled={!slot || sending}>
+          {sending ? 'Changing…' : 'Change my time'}
+        </button>
+      </div>
     </section>
   )
 }

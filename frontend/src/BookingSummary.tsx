@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getJson } from './api'
 import { clockTime, dateParts } from './shopTime'
 import { STATUS } from './status'
+import { Loading, Notice } from './ui'
 
 type Summary = { status: string; serviceName: string; barberName: string; startsAt: string }
 
@@ -41,17 +42,23 @@ function BookingSummary({ path }: { path: string }) {
     }
   }, [path])
 
-  if (failed) return <p role="alert">{failed}</p>
-  if (!summary) return <p role="status">Looking up your booking…</p>
+  if (failed) return <Notice tone="error" alert>{failed}</Notice>
+  if (!summary) return <Loading>Looking up your booking…</Loading>
   return (
-    <div role="status">
+    <div className="card" role="status">
       <h2>{STATUS[summary.status]}</h2>
-      <p>
-        {summary.serviceName} with {summary.barberName}
-      </p>
-      <p>
-        {dateParts(summary.startsAt.slice(0, 10)).long}, {clockTime(summary.startsAt)}
-      </p>
+      <div className="receipt">
+        <strong>{summary.serviceName}</strong>
+        <span>with {summary.barberName}</span>
+        <span>
+          {dateParts(summary.startsAt.slice(0, 10)).long}, {clockTime(summary.startsAt)}
+        </span>
+      </div>
+      <div className="actions">
+        <a className="btn quiet" href="/">
+          Back to free times
+        </a>
+      </div>
     </div>
   )
 }

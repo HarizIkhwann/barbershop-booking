@@ -3,6 +3,7 @@ import { ApiError, getJson } from './api'
 import Reschedule, { type Manage } from './Reschedule'
 import { clockTime, dateParts } from './shopTime'
 import { STATUS } from './status'
+import { Loading, Notice } from './ui'
 
 /** The secret-link page: the booking, and a way to move it while that is allowed. */
 function ManagePage({ token }: { token: string }) {
@@ -32,19 +33,27 @@ function ManagePage({ token }: { token: string }) {
     return () => controller.abort()
   }, [load])
 
-  if (failed) return <p role="alert">{failed}</p>
-  if (!booking) return <p role="status">Looking up your booking…</p>
+  if (failed) return <Notice tone="error" alert>{failed}</Notice>
+  if (!booking) return <Loading>Looking up your booking…</Loading>
 
   return (
     <>
-      <div role="status">
+      <div className="card" role="status">
         <h2>{moved ? 'Your time has been changed.' : STATUS[booking.status]}</h2>
-        <p>
-          {booking.serviceName} with {booking.barberName}
-        </p>
-        <p>
-          {dateParts(booking.startsAt.slice(0, 10)).long}, {clockTime(booking.startsAt)}
-        </p>
+        <div className="receipt">
+          <strong>{booking.serviceName}</strong>
+          <span>with {booking.barberName}</span>
+          <span>
+            {dateParts(booking.startsAt.slice(0, 10)).long}, {clockTime(booking.startsAt)}
+          </span>
+        </div>
+        {!changing && booking.canReschedule && (
+          <div className="actions">
+            <button type="button" onClick={() => setChanging(true)}>
+              Change time
+            </button>
+          </div>
+        )}
       </div>
       {changing && booking.canReschedule ? (
         <Reschedule
@@ -61,17 +70,14 @@ function ManagePage({ token }: { token: string }) {
           }}
           onClose={() => setChanging(false)}
         />
-      ) : booking.canReschedule ? (
-        <button type="button" onClick={() => setChanging(true)}>
-          Change time
-        </button>
       ) : (
+        !booking.canReschedule &&
         booking.status === 'CONFIRMED' && (
-          <p>
+          <Notice>
             {booking.rescheduled
               ? 'You have already changed this booking once, so it cannot be changed again.'
               : 'It is less than 24 hours before your booking, so it can no longer be changed.'}
-          </p>
+          </Notice>
         )
       )}
     </>

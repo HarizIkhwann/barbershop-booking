@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { Barber, Service } from './api'
 import { attemptFor, forgetAttempt, HOLD_MS, saveAttempt } from './attempt'
 import { clockTime, dateParts } from './shopTime'
+import { Field, Notice } from './ui'
 
 type Props = {
   service: Service
   barber?: Barber
-  date: string
   slot: string
   onTaken: () => void
+  onBack: () => void
 }
 
 const PROBLEMS: Record<number, string> = {
@@ -26,15 +27,10 @@ async function tooMany(response: Response) {
   return `Too many booking attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
 }
 
-function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
+function DetailsForm({ service, barber, slot, onTaken, onBack }: Props) {
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
   const form = useRef<HTMLFormElement>(null)
-
-  // The list of times is long, so bring the form to the visitor.
-  useEffect(() => {
-    form.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -89,18 +85,13 @@ function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
 
   return (
     <form ref={form} onSubmit={submit}>
-      <h2>
-        {service.name} at {clockTime(slot)}
-      </h2>
-      <p>
-        {dateParts(date).long}, with {barber?.displayName ?? 'whoever is free'}
+      <p className="muted">
+        {service.name}, {dateParts(slot.slice(0, 10)).long} at {clockTime(slot)}, with {barber?.displayName ?? 'whoever is free'}
       </p>
-      <label>
-        Name
+      <Field label="Name">
         <input name="name" autoComplete="name" maxLength={100} required />
-      </label>
-      <label>
-        Phone
+      </Field>
+      <Field label="Phone" hint="8 to 20 digits. Spaces and dashes are fine.">
         <input
           name="phone"
           type="tel"
@@ -109,16 +100,24 @@ function DetailsForm({ service, barber, date, slot, onTaken }: Props) {
           title="8 to 20 digits. Spaces and dashes are fine."
           required
         />
-      </label>
-      <label>
-        Email
+      </Field>
+      <Field label="Email">
         <input name="email" type="email" autoComplete="email" maxLength={254} required />
-      </label>
-      <p>Your time is held for 10 minutes while you pay. The deposit comes off the price.</p>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={sending}>
-        {sending ? 'Opening payment…' : 'Pay RM10 deposit'}
-      </button>
+      </Field>
+      <Notice>Your time is held for 10 minutes while you pay. The deposit comes off the price.</Notice>
+      {problem && (
+        <Notice tone="error" alert>
+          {problem}
+        </Notice>
+      )}
+      <div className="actions">
+        <button type="button" className="quiet" onClick={onBack} disabled={sending}>
+          Back
+        </button>
+        <button type="submit" className="grow" disabled={sending}>
+          {sending ? 'Opening payment…' : 'Pay RM10 deposit'}
+        </button>
+      </div>
     </form>
   )
 }
