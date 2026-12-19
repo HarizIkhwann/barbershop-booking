@@ -115,6 +115,14 @@ class BookingRepository {
 		jdbc.sql("SELECT id FROM barber WHERE id = :id FOR SHARE").param("id", barberId).query(Long.class).optional();
 	}
 
+	/** Whether the barber is on, so can still take bookings. Call it holding the barber lock. */
+	boolean barberActive(long barberId) {
+		return jdbc.sql("SELECT COALESCE((SELECT active FROM barber WHERE id = :id), false)")
+				.param("id", barberId)
+				.query(Boolean.class)
+				.single();
+	}
+
 	boolean inTimeOff(long barberId, OffsetDateTime from, OffsetDateTime to) {
 		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM time_off WHERE barber_id = :barber AND starts_at < :to AND ends_at > :from)")
 				.param("barber", barberId)

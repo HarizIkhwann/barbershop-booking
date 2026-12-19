@@ -35,6 +35,9 @@ Changing a booking from its secret link, and a barber's day view:
 - The owner also records a barber's time off (whole days or hours; refused while a booking is inside it, with the
   clashing bookings listed) and keeps a list of deposits to refund. Refunds are made by hand in the Stripe dashboard,
   then recorded in the app with a note.
+- The owner edits the shop too: services (add, change price and length, turn off), barbers (add with a login, rename,
+  reset the password, turn off) and each barber's weekly hours. Nothing is deleted, and a change that would leave a
+  booking outside the hours (or with a barber who is turned off) is refused with the bookings listed.
 - Booking and link lookups are rate limited per address.
 
 ### Try the staff side
@@ -46,7 +49,7 @@ details (a name like "Aina R.", a phone number ending in three digits, no email)
 
 - **Emails.** Confirmation emails are only written to the log, so a guest never receives the secret link by email.
   An email sender exists but stays off until an email provider is set up.
-- **More owner screens** for services, barbers and working hours. That data is seeded for now.
+- **Barbers changing their own password**, and ending a turned-off barber's session at once.
 
 ## Design decisions
 

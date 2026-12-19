@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getJson } from './api'
 import BookingsTab, { type Barber, type Preset } from './OwnerBookings'
+import BarbersTab from './OwnerBarbers'
 import RefundsTab from './OwnerRefunds'
+import ServicesTab from './OwnerServices'
 import TimeOffTab from './OwnerTimeOff'
 import { staffPost } from './staffApi'
 import { Notice } from './ui'
 
-type Tab = 'bookings' | 'timeoff' | 'refunds'
+type Tab = 'bookings' | 'timeoff' | 'refunds' | 'services' | 'barbers'
 
-/** The owner's page: bookings, time off and refunds. */
+/** The owner's page: bookings, time off, refunds, services and barbers. */
 function OwnerView({ name, onLoggedOut }: { name: string; onLoggedOut: () => void }) {
   const [tab, setTab] = useState<Tab>('bookings')
   const [barbers, setBarbers] = useState<Barber[]>([])
@@ -16,12 +18,16 @@ function OwnerView({ name, onLoggedOut }: { name: string; onLoggedOut: () => voi
   const [preset, setPreset] = useState<{ id: number; filters: Preset }>()
   const [problem, setProblem] = useState<string>()
 
-  useEffect(() => {
+  const loadBarbers = useCallback(() => {
     getJson<Barber[]>('/api/barbers').then(setBarbers).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    loadBarbers()
     getJson<{ due: number }>('/api/admin/refunds')
       .then((found) => setDue(found.due))
       .catch(() => {})
-  }, [])
+  }, [loadBarbers])
 
   const showBookings = useCallback((filters: Preset) => {
     setPreset((current) => ({ id: (current?.id ?? 0) + 1, filters }))
@@ -42,6 +48,8 @@ function OwnerView({ name, onLoggedOut }: { name: string; onLoggedOut: () => voi
     ['bookings', 'Bookings'],
     ['timeoff', 'Time off'],
     ['refunds', due ? `Refunds (${due} due)` : 'Refunds'],
+    ['services', 'Services'],
+    ['barbers', 'Barbers'],
   ]
 
   return (
@@ -68,6 +76,8 @@ function OwnerView({ name, onLoggedOut }: { name: string; onLoggedOut: () => voi
       )}
       {tab === 'bookings' && <BookingsTab key={preset?.id ?? 0} preset={preset?.filters} barbers={barbers} onLoggedOut={onLoggedOut} />}
       {tab === 'timeoff' && <TimeOffTab barbers={barbers} onLoggedOut={onLoggedOut} onShowBookings={showBookings} />}
+      {tab === 'services' && <ServicesTab onLoggedOut={onLoggedOut} />}
+      {tab === 'barbers' && <BarbersTab onLoggedOut={onLoggedOut} onShowBookings={showBookings} onChanged={loadBarbers} />}
       {tab === 'refunds' && <RefundsTab onLoggedOut={onLoggedOut} onDue={setDue} />}
     </>
   )

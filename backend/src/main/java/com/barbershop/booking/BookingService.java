@@ -59,6 +59,8 @@ class BookingService {
 
 	private final BookingLifecycle lifecycle;
 
+	private final ShiftGuard shifts;
+
 	private final PaymentGateway payments;
 
 	private final Clock clock;
@@ -67,13 +69,14 @@ class BookingService {
 
 	BookingService(BookingRepository bookingRepository, PaymentRepository paymentRepository,
 			TransactionTemplate transaction, AvailabilityService availability,
-			BookingLifecycle lifecycle, PaymentGateway payments, Clock clock,
+			BookingLifecycle lifecycle, ShiftGuard shifts, PaymentGateway payments, Clock clock,
 			@Value("${app.base-url}") String baseUrl) {
 		this.bookingRepository = bookingRepository;
 		this.paymentRepository = paymentRepository;
 		this.transaction = transaction;
 		this.availability = availability;
 		this.lifecycle = lifecycle;
+		this.shifts = shifts;
 		this.payments = payments;
 		this.clock = clock;
 		this.baseUrl = baseUrl;
@@ -172,8 +175,8 @@ class BookingService {
 		try {
 			return transaction.execute(status -> {
 				bookingRepository.lockBarberShared(barberId);
-				if (bookingRepository.inTimeOff(barberId, from, to)) {
-					return Optional.<Long>empty(); // The owner added time off after the times were read.
+				if (bookingRepository.inTimeOff(barberId, from, to) || !shifts.works(barberId, from, to)) {
+					return Optional.<Long>empty(); // The owner changed the shop after the times were read.
 				}
 				bookingRepository.expireStaleHolds(barberId, OffsetDateTime.now(clock), from, to);
 				return Optional.of(bookingRepository.insertHold(barberId, request.serviceId(), request.name().strip(),

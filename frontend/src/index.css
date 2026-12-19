@@ -895,3 +895,32 @@ select:focus-visible {
   margin: 0.5rem 0 0.75rem;
   padding-left: 1.25rem;
 }
+
+/* An edit form opened inside a ruled row spans the whole row. */
+.visit > .timeoff {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+
+/* One weekday in the hours editor: its shifts side by side, wrapping on phones. */
+.shifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: flex-end;
+  margin: 0 0 0.9rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--rule);
+}
+
+.shifts legend {
+  float: left;
+  width: 100%;
+}
+
+.shift {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: flex-end;
+}

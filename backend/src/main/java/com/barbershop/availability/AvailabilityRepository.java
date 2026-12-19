@@ -26,8 +26,10 @@ class AvailabilityRepository {
 	}
 
 	/** Length in minutes of an active service. */
-	Optional<Integer> activeServiceMinutes(long serviceId) {
-		return jdbc.queryForList("SELECT duration_min FROM service WHERE id = ? AND active", Integer.class, serviceId)
+	/** The length of a service. A booking being moved may use a service that has since been turned off. */
+	Optional<Integer> serviceMinutes(long serviceId, boolean mustBeActive) {
+		return jdbc.queryForList("SELECT duration_min FROM service WHERE id = ? AND (active OR NOT ?)", Integer.class,
+				serviceId, mustBeActive)
 				.stream()
 				.findFirst();
 	}

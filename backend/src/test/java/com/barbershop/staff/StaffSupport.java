@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -90,6 +91,10 @@ abstract class StaffSupport {
 
 	Reply write(String path, String json) throws Exception {
 		return send(withToken(post(path).contentType(MediaType.APPLICATION_JSON).content(json)));
+	}
+
+	Reply replace(String path, String json) throws Exception {
+		return send(withToken(put(path).contentType(MediaType.APPLICATION_JSON).content(json)));
 	}
 
 	Reply remove(String path) throws Exception {

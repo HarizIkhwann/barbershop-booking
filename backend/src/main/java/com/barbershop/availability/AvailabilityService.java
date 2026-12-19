@@ -39,7 +39,7 @@ public class AvailabilityService {
 	/** As above, for a booking that is being moved: its own time counts as free. */
 	@Transactional(readOnly = true)
 	public List<OffsetDateTime> slots(long serviceId, LocalDate date, Long barberId, Long ignoreBookingId) {
-		Duration duration = duration(serviceId, date);
+		Duration duration = duration(serviceId, date, ignoreBookingId == null);
 		return freeStarts(date, duration, List.copyOf(days(date, barberId, ignoreBookingId).values()));
 	}
 
@@ -53,7 +53,7 @@ public class AvailabilityService {
 	@Transactional(readOnly = true)
 	public List<Long> freeBarbers(long serviceId, OffsetDateTime startsAt, Long barberId, Long ignoreBookingId) {
 		LocalDate date = startsAt.atZoneSameInstant(clock.getZone()).toLocalDate();
-		Duration duration = duration(serviceId, date);
+		Duration duration = duration(serviceId, date, ignoreBookingId == null);
 		return days(date, barberId, ignoreBookingId).entrySet()
 				.stream()
 				.filter(day -> freeStarts(date, duration, List.of(day.getValue())).stream()
@@ -66,12 +66,12 @@ public class AvailabilityService {
 		return SlotCalculator.freeStarts(date, clock.getZone(), duration, clock.instant(), days);
 	}
 
-	private Duration duration(long serviceId, LocalDate date) {
+	private Duration duration(long serviceId, LocalDate date, boolean mustBeActive) {
 		LocalDate today = LocalDate.now(clock);
 		if (date.isBefore(today) || date.isAfter(today.plusDays(BOOKING_WINDOW_DAYS))) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Date is outside the booking window");
 		}
-		return repository.activeServiceMinutes(serviceId)
+		return repository.serviceMinutes(serviceId, mustBeActive)
 				.map(Duration::ofMinutes)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such service"));
 	}
