@@ -23,38 +23,21 @@ class RescheduleService {
 	/** A booking is free to move until this long before it starts, exactly that long before included. */
 	static final Duration NOTICE = Duration.ofHours(24);
 
-	/** Why a move is refused. The code is what the page reads. */
-	static class Refused extends RuntimeException {
-
-		private final String code;
-
-		Refused(String code) {
-			super(code);
-			this.code = code;
-		}
-
-		String code() {
-			return code;
-		}
-
-	}
-
-	/** Someone else took the new time first. */
-	static class SlotTaken extends RuntimeException {
-	}
-
 	private final BookingRepository repository;
 
 	private final AvailabilityService availability;
+
+	private final BookingMover mover;
 
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
-	RescheduleService(BookingRepository repository, AvailabilityService availability, TransactionTemplate transaction,
-			Clock clock) {
+	RescheduleService(BookingRepository repository, AvailabilityService availability, BookingMover mover,
+			TransactionTemplate transaction, Clock clock) {
 		this.repository = repository;
 		this.availability = availability;
+		this.mover = mover;
 		this.transaction = transaction;
 		this.clock = clock;
 	}
@@ -69,7 +52,7 @@ class RescheduleService {
 		Movable booking = repository.findByManageToken(ManageTokens.hash(token)).orElseThrow(RescheduleService::noBooking);
 		String refusal = refusal(booking);
 		if (refusal != null) {
-			throw new Refused(refusal);
+			throw new MoveRefused(refusal);
 		}
 		return availability.slots(booking.serviceId(), date, booking.barberId(), booking.id());
 	}
@@ -92,32 +75,13 @@ class RescheduleService {
 		}
 		String refusal = refusal(booking);
 		if (refusal != null) {
-			throw new Refused(refusal);
+			throw new MoveRefused(refusal);
 		}
 		if (sameTime) {
-			throw new Refused("not_available");
+			throw new MoveRefused("not_available");
 		}
 
-		long minutes = Duration.between(booking.startsAt(), booking.endsAt()).toMinutes();
-		OffsetDateTime to = requested.plusMinutes(minutes);
-		// The database's no-overlap rule cannot read the clock, so holds that ran out must be marked first.
-		repository.expireStaleHolds(booking.barberId(), OffsetDateTime.now(clock), requested, to);
-		if (!isFree(booking, requested)) {
-			// Someone else's booking or time off is in the way, or the time is not one the shop offers at all.
-			throw repository.overlaps(booking.id(), booking.barberId(), requested, to) ? new SlotTaken()
-					: new Refused("not_available");
-		}
-		repository.move(booking.id(), requested, to, OffsetDateTime.now(clock));
-	}
-
-	private boolean isFree(Movable booking, OffsetDateTime requested) {
-		try {
-			return availability.freeBarbers(booking.serviceId(), requested, booking.barberId(), booking.id())
-					.contains(booking.barberId());
-		}
-		catch (ResponseStatusException ex) {
-			return false; // Outside the 14 days, or the service or barber is no longer offered.
-		}
+		mover.place(booking, booking.barberId(), requested, true);
 	}
 
 	/** The reason a booking cannot be moved now, or null when it can. */

@@ -40,7 +40,8 @@ class SecurityConfig {
 								.setStatus(HttpStatus.NO_CONTENT.value())))
 				// No redirect to a login page: the React page shows its own.
 				.exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, failure) -> {
-					if (request.getRequestURI().startsWith(request.getContextPath() + "/api/staff/")) {
+					String path = request.getRequestURI().substring(request.getContextPath().length());
+					if (path.startsWith("/api/staff/") || path.startsWith("/api/admin/")) {
 						json(response, HttpStatus.UNAUTHORIZED, "{\"code\":\"unauthorized\"}");
 					}
 					else {
@@ -57,7 +58,10 @@ class SecurityConfig {
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/booking/*", "/manage/*", "/staff").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/staff/demo").permitAll()
-						.requestMatchers("/api/staff/**").hasRole("BARBER")
+						// A barber's own day, or the owner's screens. Each is closed to the other.
+							.requestMatchers(HttpMethod.GET, "/api/staff/me").hasAnyRole("BARBER", "ADMIN")
+							.requestMatchers("/api/staff/**").hasRole("BARBER")
+							.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						// The React page and its files.
 						.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/*.svg").permitAll()
 						// Spring forwards failed requests here; blocking it turns every error into 403.
