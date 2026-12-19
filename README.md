@@ -30,18 +30,20 @@ Changing a booking from its secret link, and a barber's day view:
 - Bookable from today to 14 days ahead, in 15-minute steps, with any barber or a chosen one.
 - A secret link lets a guest move a confirmed booking once, up to 24 hours before it starts.
 - Barbers log in at `/staff` to see their day and mark visits completed or no-show.
+- The owner logs in at `/staff` too, sees every barber's bookings for the next 14 days (filter by dates, barber and
+  status) and can move one to another time or barber.
 - Booking and link lookups are rate limited per address.
 
 ### Try the staff side
 
-Open `/staff` on the demo. The page shows the demo login. It is public on purpose, and the demo hides customers'
+Open `/staff` on the demo. The page shows the demo logins, one for a barber and one for the owner. It is public on purpose, and the demo hides customers'
 details (a name like "Aina R.", a phone number ending in three digits, no email).
 
 ### Not built yet
 
 - **Emails.** Confirmation emails are only written to the log, so a guest never receives the secret link by email.
   An email sender exists but stays off until an email provider is set up.
-- **Owner screens** for services, barbers, working hours, time off and refunds. That data is seeded for now.
+- **More owner screens** for services, barbers, working hours, time off and refunds. That data is seeded for now.
 
 ## Design decisions
 
@@ -108,6 +110,15 @@ One Docker image serves the API and the React page.
    `checkout.session.completed` and `checkout.session.expired`; its signing secret is the webhook secret.
 
 4. Set the health check path to `/` so health checks do not query the database.
+
+5. **Owner login (real shops):** the owner is a `staff_user` with role `ADMIN` and no barber row. Create one in SQL,
+   with a BCrypt hash of the password (strength 10):
+
+   ```sql
+   INSERT INTO staff_user (email, password_hash, role) VALUES ('owner@yourshop.example', '<bcrypt hash>', 'ADMIN');
+   ```
+
+   The `demo` profile creates `owner@example.com` with the public demo password instead.
 
 Every push to `main` then deploys. The free instance sleeps after 15 minutes without visitors and is
 slow to wake.

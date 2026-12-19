@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJson } from './api'
 import { clockTime, dateParts } from './shopTime'
 import { staffPost } from './staffApi'
+import OwnerView from './OwnerView'
 import { Badge, Field, Loading, Notice } from './ui'
 
 type Outcome = 'COMPLETED' | 'NO_SHOW'
@@ -30,28 +31,33 @@ const PROBLEMS: Record<string, string> = {
 
 /** The barber's page: log in, see a day's bookings, and close them. */
 function StaffPage() {
-  const [name, setName] = useState<string | null>()
+  const [me, setMe] = useState<Me | null>()
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => {
-    getJson<{ name: string }>('/api/staff/me')
-      .then((me) => setName(me.name))
+  const load = useCallback(() => {
+    getJson<Me>('/api/staff/me')
+      .then(setMe)
       .catch((error) => {
-        if (error instanceof ApiError && error.status === 401) setName(null)
+        if (error instanceof ApiError && error.status === 401) setMe(null)
         else setFailed(true)
       })
   }, [])
 
-  const loggedOut = useCallback(() => setName(null), [])
+  useEffect(load, [load])
+
+  const loggedOut = useCallback(() => setMe(null), [])
 
   if (failed) return <Notice tone="error" alert>We could not reach the shop. Reload the page.</Notice>
-  if (name === undefined) return <Loading>Loading…</Loading>
-  if (name === null) return <Login onLogin={setName} />
-  return <DayView name={name} onLoggedOut={loggedOut} />
+  if (me === undefined) return <Loading>Loading…</Loading>
+  if (me === null) return <Login onLogin={load} />
+  if (me.role === 'owner') return <OwnerView name={me.name} onLoggedOut={loggedOut} />
+  return <DayView name={me.name} onLoggedOut={loggedOut} />
 }
 
-function Login({ onLogin }: { onLogin: (name: string) => void }) {
-  const [demo, setDemo] = useState<{ email: string; password: string }>()
+type Me = { name: string; role: 'barber' | 'owner' }
+
+function Login({ onLogin }: { onLogin: () => void }) {
+  const [demo, setDemo] = useState<{ email: string; password: string; ownerEmail?: string }>()
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
 
@@ -73,7 +79,7 @@ function Login({ onLogin }: { onLogin: (name: string) => void }) {
         '/api/staff/login',
         new URLSearchParams({ email: String(fields.get('email')), password: String(fields.get('password')) }),
       )
-      if (response.ok) return onLogin(((await response.json()) as { name: string }).name)
+      if (response.ok) return onLogin()
       setProblem(
         response.status === 429
           ? 'Too many attempts. Try again in 10 minutes.'
@@ -89,10 +95,17 @@ function Login({ onLogin }: { onLogin: (name: string) => void }) {
 
   return (
     <form className="paper login" onSubmit={submit}>
-      <h2>Barber login</h2>
+      <h2>Staff login</h2>
       {demo && (
         <Notice>
-          This is a demo. Log in as <code>{demo.email}</code> with the password <code>{demo.password}</code>.
+          This is a demo. Log in as the barber <code>{demo.email}</code>
+          {demo.ownerEmail && (
+            <>
+              {' '}
+              or the owner <code>{demo.ownerEmail}</code>
+            </>
+          )}{' '}
+          with the password <code>{demo.password}</code>.
         </Notice>
       )}
       <Field label="Email">

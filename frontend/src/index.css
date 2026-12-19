@@ -820,3 +820,55 @@ button:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+/* Owner */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 1.25rem;
+}
+
+select {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+}
+
+select:focus-visible {
+  outline-offset: 0;
+  border-color: var(--navy);
+}
+
+.dayhead {
+  margin: 1.5rem 0 0;
+  padding-bottom: 0.35rem;
+  font: 400 1.25rem/1.2 'Bevan', Georgia, serif;
+}
+
+.visit.moving {
+  background: var(--tile, #fff);
+}
+
+.move {
+  grid-column: 1 / -1;
+  margin-top: 0.75rem;
+  padding: 1rem 0 0.25rem;
+  border-top: 1px dashed var(--control);
+}
+
+.move h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.cap {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
