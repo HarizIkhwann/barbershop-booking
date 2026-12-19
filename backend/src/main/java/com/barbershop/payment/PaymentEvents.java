@@ -64,7 +64,8 @@ class PaymentEvents {
 			return;
 		}
 		PaymentRepository.Payment payment = found.get();
-		if (payment.status().equals("PAID") || payment.status().equals("REFUND_DUE")) {
+		if (payment.status().equals("PAID") || payment.status().equals("REFUND_DUE")
+				|| payment.status().equals("REFUNDED")) {
 			return;
 		}
 		if (session.path("amount_total").asInt(-1) != payment.amountSen()

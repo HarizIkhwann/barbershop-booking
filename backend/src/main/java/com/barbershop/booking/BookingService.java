@@ -170,12 +170,16 @@ class BookingService {
 		OffsetDateTime from = request.startsAt();
 		OffsetDateTime to = from.plusMinutes(offer.durationMin());
 		try {
-			return Optional.of(transaction.execute(status -> {
+			return transaction.execute(status -> {
+				bookingRepository.lockBarberShared(barberId);
+				if (bookingRepository.inTimeOff(barberId, from, to)) {
+					return Optional.<Long>empty(); // The owner added time off after the times were read.
+				}
 				bookingRepository.expireStaleHolds(barberId, OffsetDateTime.now(clock), from, to);
-				return bookingRepository.insertHold(barberId, request.serviceId(), request.name().strip(),
+				return Optional.of(bookingRepository.insertHold(barberId, request.serviceId(), request.name().strip(),
 						request.phone().strip(), request.email().strip(), from, to, OffsetDateTime.now(clock).plus(HOLD),
-						ManageTokens.hash(ManageTokens.create()), offer.priceSen(), DEPOSIT_SEN, request.requestKey());
-			}));
+						ManageTokens.hash(ManageTokens.create()), offer.priceSen(), DEPOSIT_SEN, request.requestKey()));
+			});
 		}
 		catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
 			return Optional.empty();
