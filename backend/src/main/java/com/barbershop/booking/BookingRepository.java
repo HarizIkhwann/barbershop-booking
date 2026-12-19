@@ -212,20 +212,87 @@ class BookingRepository {
 				SELECT id, status, service_id, barber_id, starts_at, ends_at, rescheduled_at
 				FROM booking WHERE manage_token_hash = :hash""" + lock)
 				.param("hash", tokenHash)
-				.query((rs, i) -> new Movable(rs.getLong("id"), rs.getString("status"), rs.getLong("service_id"),
-						rs.getLong("barber_id"), rs.getObject("starts_at", OffsetDateTime.class),
-						rs.getObject("ends_at", OffsetDateTime.class),
-						rs.getObject("rescheduled_at", OffsetDateTime.class)))
+				.query(BookingRepository::movable)
 				.optional();
 	}
 
-	void move(long bookingId, OffsetDateTime from, OffsetDateTime to, OffsetDateTime movedAt) {
-		jdbc.sql("UPDATE booking SET starts_at = :from, ends_at = :to, rescheduled_at = :at WHERE id = :id")
+	private static Movable movable(ResultSet rs, int i) throws SQLException {
+		return new Movable(rs.getLong("id"), rs.getString("status"), rs.getLong("service_id"), rs.getLong("barber_id"),
+				rs.getObject("starts_at", OffsetDateTime.class), rs.getObject("ends_at", OffsetDateTime.class),
+				rs.getObject("rescheduled_at", OffsetDateTime.class));
+	}
+
+	/** Writes the new place. {@code movedAt} is null when the move is not the customer's own, so it is left as it was. */
+	void move(long bookingId, long barberId, OffsetDateTime from, OffsetDateTime to, OffsetDateTime movedAt) {
+		jdbc.sql("""
+				UPDATE booking SET barber_id = :barber, starts_at = :from, ends_at = :to,
+				                   rescheduled_at = COALESCE(CAST(:at AS timestamptz), rescheduled_at)
+				WHERE id = :id
+				""")
+				.param("barber", barberId)
 				.param("from", from)
 				.param("to", to)
-				.param("at", movedAt)
+				.param("at", movedAt, java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
 				.param("id", bookingId)
 				.update();
+	}
+
+	Optional<Movable> findById(long bookingId) {
+		return movableById("", bookingId);
+	}
+
+	/** Locks the row until the surrounding transaction ends. */
+	Optional<Movable> lockById(long bookingId) {
+		return movableById(" FOR UPDATE", bookingId);
+	}
+
+	private Optional<Movable> movableById(String lock, long bookingId) {
+		return jdbc.sql("""
+				SELECT id, status, service_id, barber_id, starts_at, ends_at, rescheduled_at
+				FROM booking WHERE id = :id""" + lock)
+				.param("id", bookingId)
+				.query(BookingRepository::movable)
+				.optional();
+	}
+
+	/** A booking as the owner sees it. */
+	record Row(long id, String status, OffsetDateTime startsAt, OffsetDateTime endsAt, String serviceName,
+			long barberId, String barberName, String customerName, String phone, String email, int priceSen,
+			int depositSen) {
+	}
+
+	/** Bookings starting in the period, earliest first, one more than {@code limit} so the caller can tell. */
+	List<Row> rows(OffsetDateTime from, OffsetDateTime to, Long barberId, List<String> statuses, int limit) {
+		return jdbc.sql(ROWS + """
+				WHERE b.starts_at >= :from AND b.starts_at < :to AND b.status IN (:statuses)
+				  AND (CAST(:barber AS bigint) IS NULL OR b.barber_id = :barber)
+				ORDER BY b.starts_at, b.id
+				LIMIT :limit
+				""")
+				.param("from", from)
+				.param("to", to)
+				.param("statuses", statuses)
+				.param("barber", barberId, java.sql.Types.BIGINT)
+				.param("limit", limit + 1)
+				.query(BookingRepository::row)
+				.list();
+	}
+
+	Optional<Row> row(long bookingId) {
+		return jdbc.sql(ROWS + "WHERE b.id = :id").param("id", bookingId).query(BookingRepository::row).optional();
+	}
+
+	private static final String ROWS = """
+			SELECT b.id, b.status, b.starts_at, b.ends_at, s.name AS service, br.id AS barber_id,
+			       br.display_name AS barber, b.customer_name, b.phone, b.email, b.price_sen, b.deposit_sen
+			FROM booking b JOIN service s ON s.id = b.service_id JOIN barber br ON br.id = b.barber_id
+			""";
+
+	private static Row row(ResultSet rs, int i) throws SQLException {
+		return new Row(rs.getLong("id"), rs.getString("status"), rs.getObject("starts_at", OffsetDateTime.class),
+				rs.getObject("ends_at", OffsetDateTime.class), rs.getString("service"), rs.getLong("barber_id"),
+				rs.getString("barber"), rs.getString("customer_name"), rs.getString("phone"), rs.getString("email"),
+				rs.getInt("price_sen"), rs.getInt("deposit_sen"));
 	}
 
 	void expireAllStaleHolds(OffsetDateTime now) {

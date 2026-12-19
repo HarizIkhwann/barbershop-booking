@@ -29,10 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class StaffBookingController {
 
-	record Me(String name) {
+	record Me(String name, String role) {
 	}
 
-	record DemoLogin(String email, String password) {
+	record DemoLogin(String email, String password, String ownerEmail) {
 	}
 
 	record VisitView(long id, String status, OffsetDateTime startsAt, OffsetDateTime endsAt, String serviceName,
@@ -52,10 +52,11 @@ class StaffBookingController {
 	private final DemoLogin demoLogin;
 
 	StaffBookingController(StaffBookingService visits, @Value("${app.demo}") boolean demo,
-			@Value("${app.demo-login.email:}") String email, @Value("${app.demo-login.password:}") String password) {
+			@Value("${app.demo-login.email:}") String email, @Value("${app.demo-login.password:}") String password,
+			@Value("${app.demo-login.owner-email:}") String ownerEmail) {
 		this.visits = visits;
 		this.demo = demo;
-		this.demoLogin = new DemoLogin(email, password);
+		this.demoLogin = new DemoLogin(email, password, ownerEmail);
 	}
 
 	/** The login to show on the page. Only the demo has one. */
@@ -66,8 +67,8 @@ class StaffBookingController {
 	}
 
 	@GetMapping("/api/staff/me")
-	Me me(@AuthenticationPrincipal StaffPrincipal barber) {
-		return new Me(barber.name());
+	Me me(@AuthenticationPrincipal StaffPrincipal staff) {
+		return new Me(staff.name(), staff.isOwner() ? "owner" : "barber");
 	}
 
 	@GetMapping("/api/staff/bookings")

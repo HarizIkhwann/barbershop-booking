@@ -124,13 +124,13 @@ class BookingController {
 		return view(token);
 	}
 
-	@ExceptionHandler(RescheduleService.Refused.class)
+	@ExceptionHandler(MoveRefused.class)
 	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
-	Map<String, String> refused(RescheduleService.Refused refusal) {
+	Map<String, String> refused(MoveRefused refusal) {
 		return Map.of("code", refusal.code());
 	}
 
-	@ExceptionHandler(RescheduleService.SlotTaken.class)
+	@ExceptionHandler(SlotTaken.class)
 	@ResponseStatus(HttpStatus.CONFLICT)
 	Map<String, String> slotTaken() {
 		return Map.of("code", "slot_taken");

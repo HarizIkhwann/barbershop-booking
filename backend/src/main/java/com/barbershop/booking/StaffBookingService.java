@@ -99,21 +99,8 @@ class StaffBookingService {
 	/** Shop time, and on the demo without the details that would identify a customer. */
 	private Visit shown(Visit visit) {
 		return new Visit(visit.id(), visit.status(), inShopTime(visit.startsAt()), inShopTime(visit.endsAt()),
-				visit.serviceName(), demo ? shortName(visit.customerName()) : visit.customerName(),
-				demo ? lastDigits(visit.phone()) : visit.phone(), demo ? null : visit.email());
-	}
-
-	/** "Aina binti Rahman" becomes "Aina R." */
-	private static String shortName(String name) {
-		String[] words = name.strip().split("\\s+");
-		return words.length == 1 ? words[0]
-				: words[0] + " " + words[words.length - 1].substring(0, words[words.length - 1].offsetByCodePoints(0, 1))
-						+ ".";
-	}
-
-	private static String lastDigits(String phone) {
-		String digits = phone.replaceAll("\\D", "");
-		return "•••••••" + digits.substring(Math.max(0, digits.length() - 3));
+				visit.serviceName(), demo ? Masking.shortName(visit.customerName()) : visit.customerName(),
+				demo ? Masking.lastDigits(visit.phone()) : visit.phone(), demo ? null : visit.email());
 	}
 
 	/**

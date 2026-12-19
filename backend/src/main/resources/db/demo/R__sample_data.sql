@@ -1,9 +1,10 @@
 -- Sample data. Loaded only with the "dev" (local) or "demo" (live site) profile.
--- Both barbers have the public demo password "barber-demo". This is its BCrypt hash.
+-- Both barbers and the owner have the public demo password "barber-demo". This is its BCrypt hash.
 -- DO UPDATE, so databases seeded before there was a login get it too.
 INSERT INTO staff_user (email, password_hash, role) VALUES
     ('ali@example.com', '$2a$10$zJkEOf.r63B0xCTYHUxzbuixrEtsL9BoyHKr8B8uWV4B8PBDT0wDW', 'BARBER'),
-    ('siva@example.com', '$2a$10$zJkEOf.r63B0xCTYHUxzbuixrEtsL9BoyHKr8B8uWV4B8PBDT0wDW', 'BARBER')
+    ('siva@example.com', '$2a$10$zJkEOf.r63B0xCTYHUxzbuixrEtsL9BoyHKr8B8uWV4B8PBDT0wDW', 'BARBER'),
+    ('owner@example.com', '$2a$10$zJkEOf.r63B0xCTYHUxzbuixrEtsL9BoyHKr8B8uWV4B8PBDT0wDW', 'ADMIN')
 ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash;
 
 INSERT INTO barber (staff_user_id, display_name)
