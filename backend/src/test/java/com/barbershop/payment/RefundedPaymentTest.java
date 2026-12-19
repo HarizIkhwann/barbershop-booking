@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.barbershop.TestcontainersConfiguration;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ class RefundedPaymentTest {
 	JdbcTemplate jdbc;
 
 	@BeforeEach
+	@AfterEach
 	void empty() {
 		jdbc.execute("TRUNCATE payment, webhook_event, booking, time_off, working_hours, service, barber, staff_user "
 				+ "RESTART IDENTITY CASCADE");
