@@ -1,6 +1,60 @@
 # Barbershop booking
 
-Guests book a barber online and pay a RM10 deposit (Stripe test mode). Work in progress.
+Book a chair online and pay a RM10 deposit to hold it. A portfolio rebuild of a barbershop management system:
+Spring Boot API, React page, PostgreSQL, Stripe Checkout.
+
+**Live demo: https://barbershop-booking-rpo7.onrender.com**
+
+- The free server sleeps when nobody visits, so the first load can take about a minute.
+- Payments run in Stripe **test mode**. Pay with card `4242 4242 4242 4242`, any future date and any CVC. No real money moves.
+
+## What it looks like
+
+| Service | Time |
+|---|---|
+| ![Choosing a service on a phone](docs/screenshots/booking-1-service-mobile.png) | ![Choosing a time on a phone](docs/screenshots/booking-2-time-mobile.png) |
+
+![Booking on desktop: pick a barber, a day and a time, with the booking slip beside it](docs/screenshots/booking-2-time-desktop.png)
+
+Changing a booking from its secret link, and a barber's day view:
+
+![Changing the time of a booking](docs/screenshots/reschedule-desktop.png)
+
+![A barber's day with the customers' details masked](docs/screenshots/staff-day-desktop.png)
+
+## What it does
+
+- Guests book with a name, phone and email. There are no customer accounts.
+- The RM10 deposit is taken through Stripe Checkout. The time is held for 10 minutes while the guest pays.
+- Only a Stripe webhook with a verified signature marks a booking as paid.
+- Bookable from today to 14 days ahead, in 15-minute steps, with any barber or a chosen one.
+- A secret link lets a guest move a confirmed booking once, up to 24 hours before it starts.
+- Barbers log in at `/staff` to see their day and mark visits completed or no-show.
+- Booking and link lookups are rate limited per address.
+
+### Try the staff side
+
+Open `/staff` on the demo. The page shows the demo login. It is public on purpose, and the demo hides customers'
+details (a name like "Aina R.", a phone number ending in three digits, no email).
+
+### Not built yet
+
+- **Emails.** Confirmation emails are only written to the log, so a guest never receives the secret link by email.
+  An email sender exists but stays off until an email provider is set up.
+- **Owner screens** for services, barbers, working hours, time off and refunds. That data is seeded for now.
+
+## Design decisions
+
+- **SQL where it matters.** Booking, payment and availability use SQL through `JdbcClient`, because the row lock,
+  `ON CONFLICT` and the overlap rule are clearest as SQL. JPA is used only for plain create, read and update.
+- **Money in sen** (integers), **times as `timestamptz`**, and one shop time zone (Asia/Kuala_Lumpur).
+- **No double bookings or double charges.** Booking creation takes an `Idempotency-Key`, and a retry finds the same hold.
+- **Tests use a real PostgreSQL** (Testcontainers), not an in-memory stand-in.
+
+## Built with
+
+Spring Boot 4.2 (Java 17), React, Vite and TypeScript, PostgreSQL with Flyway, Stripe Checkout, Docker,
+GitHub Actions, Render and Neon.
 
 ## Run locally
 
