@@ -21,11 +21,14 @@ class BookingMover {
 
 	private final AvailabilityService availability;
 
+	private final ShiftGuard shifts;
+
 	private final Clock clock;
 
-	BookingMover(BookingRepository repository, AvailabilityService availability, Clock clock) {
+	BookingMover(BookingRepository repository, AvailabilityService availability, ShiftGuard shifts, Clock clock) {
 		this.repository = repository;
 		this.availability = availability;
+		this.shifts = shifts;
 		this.clock = clock;
 	}
 
@@ -35,6 +38,9 @@ class BookingMover {
 	 */
 	void place(Movable booking, long barberId, OffsetDateTime requested, boolean usesCustomersMove) {
 		repository.lockBarberShared(barberId);
+		if (!shifts.works(barberId, requested, requested.plus(Duration.between(booking.startsAt(), booking.endsAt())))) {
+			throw new MoveRefused("not_available");
+		}
 		long minutes = Duration.between(booking.startsAt(), booking.endsAt()).toMinutes();
 		OffsetDateTime to = requested.plusMinutes(minutes);
 		// The database's no-overlap rule cannot read the clock, so holds that ran out must be marked first.

@@ -20,3 +20,13 @@ export async function staffPost(path: string, body?: URLSearchParams | object) {
     body: form ? body : body && JSON.stringify(body),
   })
 }
+
+/** Replaces something. Like every write it sends the CSRF token back. */
+export async function staffPut(path: string, body: object) {
+  if (!token()) await fetch('/api/staff/demo')
+  return fetch(path, {
+    method: 'PUT',
+    headers: { 'X-XSRF-TOKEN': decodeURIComponent(token() ?? ''), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
