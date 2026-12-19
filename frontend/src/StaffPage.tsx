@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJson } from './api'
 import { clockTime, dateParts } from './shopTime'
 import { staffPost } from './staffApi'
+import { Badge, Field, Loading, Notice } from './ui'
 
 type Outcome = 'COMPLETED' | 'NO_SHOW'
 
@@ -43,8 +44,8 @@ function StaffPage() {
 
   const loggedOut = useCallback(() => setName(null), [])
 
-  if (failed) return <p role="alert">We could not reach the shop. Reload the page.</p>
-  if (name === undefined) return <p role="status">Loading…</p>
+  if (failed) return <Notice tone="error" alert>We could not reach the shop. Reload the page.</Notice>
+  if (name === undefined) return <Loading>Loading…</Loading>
   if (name === null) return <Login onLogin={setName} />
   return <DayView name={name} onLoggedOut={loggedOut} />
 }
@@ -87,23 +88,25 @@ function Login({ onLogin }: { onLogin: (name: string) => void }) {
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="paper login" onSubmit={submit}>
       <h2>Barber login</h2>
       {demo && (
-        <p className="hint">
+        <Notice>
           This is a demo. Log in as <code>{demo.email}</code> with the password <code>{demo.password}</code>.
-        </p>
+        </Notice>
       )}
-      <label>
-        Email
+      <Field label="Email">
         <input name="email" type="email" autoComplete="username" required />
-      </label>
-      <label>
-        Password
+      </Field>
+      <Field label="Password">
         <input name="password" type="password" autoComplete="current-password" required />
-      </label>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={sending}>
+      </Field>
+      {problem && (
+        <Notice tone="error" alert>
+          {problem}
+        </Notice>
+      )}
+      <button type="submit" className="block" disabled={sending}>
         {sending ? 'Logging in…' : 'Log in'}
       </button>
     </form>
@@ -171,22 +174,28 @@ function DayView({ name, onLoggedOut }: { name: string; onLoggedOut: () => void 
 
   return (
     <>
-      <p>
-        Logged in as {name}.{' '}
+      <div className="who">
+        <p>
+          Signed in as <strong>{name}</strong>
+        </p>
         <button type="button" className="quiet" onClick={logOut}>
           Log out
         </button>
-      </p>
-      {problem && <p role="alert">{problem}</p>}
+      </div>
+      {problem && (
+        <Notice tone="error" alert>
+          {problem}
+        </Notice>
+      )}
       {!day ? (
-        !problem && <p role="status">Loading bookings…</p>
+        !problem && <Loading>Loading bookings…</Loading>
       ) : (
         <>
-          <h2>
-            {day.date === day.today ? 'Today, ' : ''}
-            {dateParts(day.date).long}
-          </h2>
-          <p className="chips">
+          <div className="daybar">
+            <h2 className="title">
+              {day.date === day.today ? 'Today, ' : ''}
+              {dateParts(day.date).long}
+            </h2>
             <button type="button" className="quiet" onClick={() => show(addDays(day.date, -1))}>
               Previous day
             </button>
@@ -198,27 +207,46 @@ function DayView({ name, onLoggedOut }: { name: string; onLoggedOut: () => void 
             <button type="button" className="quiet" onClick={() => show(addDays(day.date, 1))}>
               Next day
             </button>
-          </p>
-          {day.bookings.length === 0 && <p role="status">No bookings on this day.</p>}
-          {day.bookings.map((visit) => (
-            <article key={visit.id} className="visit">
-              <h3>
-                {clockTime(visit.startsAt)} · {visit.serviceName}
-              </h3>
-              <p>
-                {visit.customerName} · {visit.phone}
-                {visit.email && ` · ${visit.email}`}
-              </p>
-              <p>
-                <strong>{STATUS_NAME[visit.status]}</strong>
-              </p>
-              {visit.actions.map((action) => (
-                <button key={action} type="button" disabled={saving} onClick={() => close(visit, action)}>
-                  Mark {ACTION_NAME[action].toLowerCase()}
-                </button>
-              ))}
-            </article>
-          ))}
+            <input
+              type="date"
+              aria-label="Go to a date"
+              value={day.date}
+              onChange={(event) => event.target.value && show(event.target.value)}
+            />
+          </div>
+          {day.bookings.length === 0 && <Notice>No bookings on this day.</Notice>}
+          <ul className="visits">
+            {day.bookings.map((visit) => (
+              <li key={visit.id} className={`visit ${visit.status}`}>
+                <span className="when">{clockTime(visit.startsAt)}</span>
+                <span className="what">
+                  <strong>{visit.serviceName}</strong>
+                  <Badge tone={visit.status === 'CONFIRMED' ? 'ok' : visit.status === 'NO_SHOW' ? 'bad' : 'neutral'}>
+                    {STATUS_NAME[visit.status]}
+                  </Badge>
+                </span>
+                <span className="who-line">
+                  {visit.customerName} · {visit.phone}
+                  {visit.email && ` · ${visit.email}`}
+                </span>
+                {visit.actions.length > 0 && (
+                  <span className="actions">
+                    {visit.actions.map((action) => (
+                      <button
+                        key={action}
+                        type="button"
+                        className={action === 'COMPLETED' ? undefined : 'quiet'}
+                        disabled={saving}
+                        onClick={() => close(visit, action)}
+                      >
+                        Mark {ACTION_NAME[action].toLowerCase()}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </>

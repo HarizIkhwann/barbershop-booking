@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react'
 import BookingPage from './BookingPage'
 import BookingSummary from './BookingSummary'
 import ManagePage from './ManagePage'
 import PaymentCancelled from './PaymentCancelled'
 import StaffPage from './StaffPage'
+import { Shell } from './ui'
 
 /** A few small addresses do not need a router. */
 function App() {
@@ -12,49 +12,36 @@ function App() {
   if (pathname === '/booking/success') {
     const sessionId = new URLSearchParams(search).get('session_id') ?? ''
     return (
-      <Page title="Thank you">
+      <Shell title="Thank you">
         <BookingSummary path={`/api/bookings/status?sessionId=${encodeURIComponent(sessionId)}`} />
-      </Page>
+      </Shell>
     )
   }
   if (pathname === '/booking/cancelled') {
     return (
-      <Page title="Payment not finished">
+      <Shell title="Payment not finished">
         <PaymentCancelled />
-      </Page>
+      </Shell>
     )
   }
   if (pathname.startsWith('/manage/')) {
     return (
-      <Page title="Your booking">
+      <Shell title="Your booking">
         <ManagePage token={pathname.slice('/manage/'.length)} />
-      </Page>
+      </Shell>
     )
   }
   if (pathname === '/staff') {
     return (
-      <Page title="Staff">
+      <Shell title="Staff" wide>
         <StaffPage />
-      </Page>
+      </Shell>
     )
   }
-  return <BookingPage />
-}
-
-function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <>
-      <div className="pole" aria-hidden="true" />
-      <main>
-        <header>
-          <h1>{title}</h1>
-        </header>
-        {children}
-        <p>
-          <a href="/">Back to free times</a>
-        </p>
-      </main>
-    </>
+    <Shell wide>
+      <BookingPage />
+    </Shell>
   )
 }
 

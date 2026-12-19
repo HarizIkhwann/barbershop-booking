@@ -38,3 +38,5 @@ export function partsOfDay(slots: string[]) {
     { name: 'Evening', slots: slots.filter((s) => hour(s) >= 17) },
   ].filter((part) => part.slots.length > 0)
 }
+
+export const money = (sen: number) => `RM${(sen / 100).toFixed(sen % 100 ? 2 : 0)}`

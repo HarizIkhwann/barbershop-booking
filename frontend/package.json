@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/bevan": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
