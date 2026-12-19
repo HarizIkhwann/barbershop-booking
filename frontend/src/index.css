@@ -534,7 +534,10 @@ button.quiet:hover:not(:disabled),
   border-color: var(--ink);
 }
 
-button.quiet[aria-pressed='true'] {
+button.quiet[aria-pressed='true'],
+button.quiet[aria-pressed='true']:hover:not(:disabled),
+.tabs button.quiet[aria-current='page'],
+.tabs button.quiet[aria-current='page']:hover:not(:disabled) {
   color: #fff;
   background: var(--oxblood);
   border-color: var(--oxblood);
@@ -871,4 +874,24 @@ select:focus-visible {
 .cap {
   margin: 0.75rem 0 0;
   color: var(--muted);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.timeoff {
+  margin-bottom: 1rem;
+}
+
+.timeoff h3 {
+  margin: 0 0 0.9rem;
+}
+
+.clashes {
+  margin: 0.5rem 0 0.75rem;
+  padding-left: 1.25rem;
 }

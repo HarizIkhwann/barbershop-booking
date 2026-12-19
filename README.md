@@ -32,6 +32,9 @@ Changing a booking from its secret link, and a barber's day view:
 - Barbers log in at `/staff` to see their day and mark visits completed or no-show.
 - The owner logs in at `/staff` too, sees every barber's bookings for the next 14 days (filter by dates, barber and
   status) and can move one to another time or barber.
+- The owner also records a barber's time off (whole days or hours; refused while a booking is inside it, with the
+  clashing bookings listed) and keeps a list of deposits to refund. Refunds are made by hand in the Stripe dashboard,
+  then recorded in the app with a note.
 - Booking and link lookups are rate limited per address.
 
 ### Try the staff side
@@ -43,7 +46,7 @@ details (a name like "Aina R.", a phone number ending in three digits, no email)
 
 - **Emails.** Confirmation emails are only written to the log, so a guest never receives the secret link by email.
   An email sender exists but stays off until an email provider is set up.
-- **More owner screens** for services, barbers, working hours, time off and refunds. That data is seeded for now.
+- **More owner screens** for services, barbers and working hours. That data is seeded for now.
 
 ## Design decisions
 
