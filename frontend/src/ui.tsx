@@ -1,7 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 
 /** Page frame shared by every screen: brand bar, content, footer. */
 export function Shell({ title, children, wide }: { title?: string; children: ReactNode; wide?: boolean }) {
+  // Each screen names itself in the tab and to screen readers.
+  useEffect(() => {
+    document.title = title ? `${title} · Barbershop` : 'Book a haircut · Barbershop'
+  }, [title])
   return (
     <>
       <a className="skip" href="#content">
@@ -76,8 +80,13 @@ export function Steps({ current, labels }: { current: number; labels: string[] }
           className={i < current ? 'done' : i === current ? 'now' : undefined}
           aria-current={i === current ? 'step' : undefined}
         >
-          <span className="dot">{i < current ? '✓' : i + 1}</span>
-          <span className="step-name">{label}</span>
+          <span className="dot" aria-hidden="true">
+            {i < current ? '✓' : i + 1}
+          </span>
+          <span className="step-name">
+            {label}
+            {i < current && <span className="sr"> (done)</span>}
+          </span>
         </li>
       ))}
     </ol>

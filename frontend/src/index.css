@@ -5,6 +5,8 @@
   --ink: #111827;
   --muted: #5b6472;
   --line: #e1e5ea;
+  /* Edges of controls need 3:1 against the surface (WCAG 1.4.11). */
+  --control: #7d8796;
   --accent: #1d4ed8;
   --accent-ink: #fff;
   --accent-soft: #eaf0ff;
@@ -27,6 +29,11 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* A focused control is never left hidden behind the sticky summary. */
+html {
+  scroll-padding-bottom: 7rem;
 }
 
 body {
@@ -240,13 +247,13 @@ main.wide {
   position: relative;
   cursor: pointer;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: 10px;
   transition: border-color 0.12s, background 0.12s;
 }
 
 .choice:hover {
-  border-color: #b7c0cc;
+  border-color: var(--accent);
 }
 
 .choice:has(:checked) {
@@ -365,7 +372,7 @@ legend {
   font-weight: 600;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
 }
 
 .times button:hover {
@@ -416,6 +423,13 @@ legend {
   border-top: 1px solid var(--line);
 }
 
+@media (max-width: 55.99rem) {
+  .summary .total {
+    padding-top: 0.3rem;
+    margin-top: 0.2rem;
+  }
+}
+
 .summary .empty {
   margin: 0;
   color: var(--muted);
@@ -451,7 +465,7 @@ select {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid #b7c0cc;
+  border: 1px solid var(--control);
   border-radius: 10px;
 }
 
@@ -487,7 +501,7 @@ button.quiet,
 .btn.quiet {
   color: var(--ink);
   background: var(--surface);
-  border-color: #b7c0cc;
+  border-color: var(--control);
 }
 
 button.danger {
@@ -700,6 +714,24 @@ button:disabled {
   margin: 1.5rem auto 0;
 }
 
+@media (max-width: 55.99rem) {
+  /* On phones the summary is a slim bar that stays in view: when, and what is paid now. */
+  .summary {
+    position: sticky;
+    bottom: 0.5rem;
+    z-index: 2;
+    box-shadow: 0 6px 20px rgb(16 24 40 / 16%);
+  }
+
+  .summary h2,
+  .summary dt:nth-of-type(-n + 2),
+  .summary dd:nth-of-type(-n + 2),
+  .summary dt:nth-of-type(4),
+  .summary dd:nth-of-type(4) {
+    display: none;
+  }
+}
+
 @media (min-width: 56rem) {
   .flow.with-summary {
     grid-template-columns: minmax(0, 1fr) 19rem;
@@ -764,4 +796,9 @@ button:disabled {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* Headings take focus when a step changes; they are not controls, so no ring. */
+[tabindex='-1']:focus {
+  outline: none;
 }
