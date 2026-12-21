@@ -7,6 +7,8 @@ Spring Boot API, React page, PostgreSQL, Stripe Checkout.
 
 - The free server sleeps when nobody visits, so the first load can take about a minute.
 - Payments run in Stripe **test mode**. Pay with card `4242 4242 4242 4242`, any future date and any CVC. No real money moves.
+- **Email is not fully implemented.** No email provider is set up, so confirmation emails are only written to the
+  server log and a guest never receives the secret link for changing a booking.
 
 ## What it looks like
 
