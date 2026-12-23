@@ -85,7 +85,7 @@ class StaffBookingController {
 	}
 
 	@ExceptionHandler(StaffBookingService.Refused.class)
-	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 	Map<String, String> refused(StaffBookingService.Refused refusal) {
 		return Map.of("code", refusal.code());
 	}

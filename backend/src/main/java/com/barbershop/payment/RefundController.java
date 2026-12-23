@@ -56,7 +56,7 @@ class RefundController {
 	}
 
 	@ExceptionHandler(RefundService.NotDue.class)
-	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 	Map<String, String> notDue() {
 		return Map.of("code", "not_due");
 	}
