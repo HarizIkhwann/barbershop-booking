@@ -81,9 +81,12 @@ class BarberAdminService {
 
 	private final int maxBarbers;
 
+	/** The barber login the demo publishes. Empty when none is. */
+	private final String demoEmail;
+
 	BarberAdminService(BarberAdminRepository repository, TimeOffRepository timeOff, TimeOffService timeOffService,
 			PasswordEncoder passwords, TransactionTemplate transaction, Clock clock, @Value("${app.demo}") boolean demo,
-			@Value("${app.limits.max-barbers}") int maxBarbers) {
+			@Value("${app.limits.max-barbers}") int maxBarbers, @Value("${app.demo-login.email:}") String demoEmail) {
 		this.repository = repository;
 		this.timeOff = timeOff;
 		this.timeOffService = timeOffService;
@@ -92,6 +95,7 @@ class BarberAdminService {
 		this.clock = clock;
 		this.demo = demo;
 		this.maxBarbers = maxBarbers;
+		this.demoEmail = demoEmail;
 	}
 
 	List<Listed> list() {
@@ -132,6 +136,10 @@ class BarberAdminService {
 			transaction.executeWithoutResult(status -> {
 				// The lock that holds and moves share, so nothing is booked with a barber being turned off.
 				Barber barber = repository.lock(id).orElseThrow(BarberAdminService::noBarber);
+				if (publishedLogin(barber) && (!address.equalsIgnoreCase(barber.email()) || secret != null
+						|| (barber.active() && !active))) {
+					throw new Refused("demo_login");
+				}
 				if (repository.emailTaken(address, barber.staffUserId())) {
 					throw new Refused("email_taken");
 				}
@@ -157,6 +165,11 @@ class BarberAdminService {
 			throw new Refused("email_taken");
 		}
 		return get(id);
+	}
+
+	/** Every visitor to the demo can be the owner, so none of them may lock the others out of the login it shows. */
+	private boolean publishedLogin(Barber barber) {
+		return demo && barber.email().equalsIgnoreCase(demoEmail);
 	}
 
 	/** Replaces the barber's whole week. Refused while a booking would fall outside the new hours. */

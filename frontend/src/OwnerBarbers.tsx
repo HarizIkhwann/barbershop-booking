@@ -32,6 +32,7 @@ function summary(days: Day[]) {
 function refusal(status: number, code?: string) {
   if (code === 'email_taken') return 'That email already has a login. Use a different one.'
   if (code === 'too_many') return 'There are as many barbers as the shop allows. Turn one off instead.'
+  if (code === 'demo_login') return 'This is the login the demo shows to everyone, so its email and password stay the same and it stays on.'
   if (code === 'last_active') return 'At least one barber must stay on, so guests can book.'
   if (status === 400)
     return 'Check the details. The name needs 1 to 40 letters, the email must be valid, and a password needs 8 to 72 characters.'
