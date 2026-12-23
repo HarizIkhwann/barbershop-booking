@@ -89,7 +89,7 @@ class BookingController {
 	}
 
 	@ExceptionHandler(BookingService.KeyReused.class)
-	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 	Map<String, String> keyReused() {
 		return Map.of("code", "key_reused");
 	}
@@ -125,7 +125,7 @@ class BookingController {
 	}
 
 	@ExceptionHandler(MoveRefused.class)
-	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 	Map<String, String> refused(MoveRefused refusal) {
 		return Map.of("code", refusal.code());
 	}

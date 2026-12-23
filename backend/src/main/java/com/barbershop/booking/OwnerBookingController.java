@@ -68,7 +68,7 @@ class OwnerBookingController {
 	}
 
 	@ExceptionHandler(MoveRefused.class)
-	@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+	@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 	Map<String, String> refused(MoveRefused refusal) {
 		return Map.of("code", refusal.code());
 	}
