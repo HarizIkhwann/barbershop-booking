@@ -58,8 +58,7 @@ class CatalogAdminDemoTest extends CatalogAdminSupport {
 	void theLastActiveBarberCannotBeTurnedOff() throws Exception {
 		loginAsOwner();
 
-		assertThat(replace("/api/admin/barbers/" + ali, barber("Ali", "ali@example.com", false)).status())
-			.isEqualTo(200);
+		jdbc.update("UPDATE barber SET active = false WHERE id = ?", ali);
 		var refused = replace("/api/admin/barbers/" + siva, barber("Siva", "siva@example.com", false));
 
 		assertThat(refused.status()).isEqualTo(409);
@@ -81,11 +80,34 @@ class CatalogAdminDemoTest extends CatalogAdminSupport {
 
 		assertThat(write("/api/admin/barbers", json("displayName", text("Raj"), "email", text("raj@example.com"),
 				"password", text("long-enough"))).status()).isEqualTo(201);
-		replace("/api/admin/barbers/" + ali, barber("Ali", "ali@example.com", false));
+		assertThat(replace("/api/admin/barbers/" + siva, barber("Siva", "siva@example.com", false)).status())
+			.isEqualTo(200);
 		var barbers = write("/api/admin/barbers", json("displayName", text("Lim"), "email", text("lim@example.com"),
 				"password", text("long-enough")));
 		assertThat(barbers.status()).isEqualTo(409);
 		assertThat(barbers.body()).isEqualTo("{\"code\":\"too_many\"}");
+	}
+
+	@Test
+	void thePublishedLoginCannotBeBroken() throws Exception {
+		loginAsOwner();
+		String url = "/api/admin/barbers/" + ali;
+		String newPassword = json("displayName", text("Ali"), "email", text("ali@example.com"), "active", "true",
+				"newPassword", text("hijacked-1"));
+
+		for (String change : new String[] { newPassword, barber("Ali", "other@example.com", true),
+				barber("Ali", "ali@example.com", false) }) {
+			var refused = replace(url, change);
+			assertThat(refused.status()).as(change).isEqualTo(409);
+			assertThat(refused.body()).as(change).isEqualTo("{\"code\":\"demo_login\"}");
+		}
+
+		assertThat(replace(url, barber("Ali Hassan", "ali@example.com", true)).status()).as("a new name is fine")
+			.isEqualTo(200);
+		assertThat(replace("/api/admin/barbers/" + siva, barber("Siva", "siva2@example.com", true)).status())
+			.as("other barbers can still change").isEqualTo(200);
+		write("/api/staff/logout", "");
+		assertThat(login("ali@example.com", "secret-password").status()).isEqualTo(200);
 	}
 
 	@Test
